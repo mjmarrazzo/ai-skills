@@ -58,9 +58,12 @@ Collections inside an entity need particular care. For each list or map field, a
 - Does an element have identity of its own, or get referenced from elsewhere?
 - Is it ever queried, filtered or joined on by element ("which keys have scope X")?
 - Does it reference another entity (each element is an ID of something)?
+- Is each element drawn from a **vocabulary** the system defines: scopes, permissions, roles, feature flags? A vocabulary is an entity in its own right, even if the code keeps it as bare strings. Give it a table, and make the collection a join table to it, so that a typo is rejected, a renamed scope is one update, and "who holds scope X" is answerable.
 - Is it updated an element at a time, concurrently?
 
-Any yes points to a child table or item with its own key and a relationship to the parent. An opaque document column is right only when the collection is always read and written whole, never queried by element, and references nothing. Say which case applies.
+Any yes points to a child table or item with its own key and a relationship to the parent. An opaque document column is right only when the collection is always read and written whole, never queried by element, references nothing, and is not drawn from a vocabulary. Say which case applies.
+
+A child table can lose an invariant the blob kept easily, such as "at least one element". That is not a reason to fall back to the blob. Enforce the lost invariant at the single write path, and write down where it is enforced.
 
 ### 5. Access patterns
 
