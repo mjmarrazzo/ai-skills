@@ -16,7 +16,7 @@
     {
       "name": "planning",
       "source": "./plugins/planning",
-      "description": "Planning — blueprint, draft-ticket."
+      "description": "Planning — blueprint, data-model-builder, api-builder, draft-ticket."
     },
     {
       "name": "executing",

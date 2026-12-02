@@ -32,7 +32,7 @@ The `## At a glance` block below is the decision surface: it must let the human 
 ```markdown
 # <Slug> — Spec
 
-> Context, constraints, and discovery Q&A: `handoff.md`. Locked choices: `decisions.md`.
+> Context, constraints, and discovery Q&A: `handoff.md`. Data model and contracts: `foundation.v<N>.md` (if present). Locked choices: `decisions.md`.
 
 ## At a glance
 
@@ -84,6 +84,8 @@ Every public surface the change adds or modifies. Pick the format per surface:
 - **Event / message:** topic, payload shape, ordering / delivery guarantees.
 - **DB:** tables, columns, indexes, migrations needed, backfill strategy.
 
+**When `foundation.v<N>.md` exists,** this section cites it (`→ foundation.v<N>.md § Contract`) and lists only surfaces the foundation does not cover, such as internal function signatures. Do not restate the foundation's contracts here; two copies drift.
+
 Show concrete schemas — JSON, type defs, SQL DDL. No "TBD".
 
 **Signatures, not bodies.** `refreshSession(): Promise<{outcome: RefreshOutcome}>` with a
@@ -93,7 +95,11 @@ what it guarantees, what it never does — not on the code.
 
 ## Data model
 
-If the change touches persisted state. Entity relationships, invariants the system maintains,
+**When `foundation.v<N>.md` exists,** this section is one line pointing at it, plus anything the
+spec adds on top (write ordering, transaction boundaries). The foundation owns entities,
+invariants, access patterns and indexes.
+
+Otherwise, if the change touches persisted state: entity relationships, invariants the system maintains,
 what gets written when. Call out anything affecting existing rows: migrations, backfills,
 default values, and whether the change is reversible.
 

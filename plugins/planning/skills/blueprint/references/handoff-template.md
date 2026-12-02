@@ -40,6 +40,8 @@ The `## At a glance` block below is the decision surface: it must let the human 
 
 **Still open:** <one line, or "none">
 
+**Foundations:** <persistent data · external contract · event schema · file/config format · library interface — the ones this change adds or alters, or `none — <why>`>
+
 ## Context
 
 2-4 short paragraphs. What is the user trying to accomplish at the business / product level?

@@ -1,13 +1,13 @@
 ---
 name: blueprint
-description: Use this skill when the user names it — "/blueprint", "blueprint this", "run blueprint on X" — or when an orchestrator invokes it with `caller=hive` and a `phase=` argument. Drives a short discovery questionnaire, then orchestrates reviewed spec and implementation-plan documents in a gitignored `.claude-plans/` workspace, with a handoff dossier and decision record so the user can gatekeep before any code is written. Substantive engineering work that the user has NOT explicitly routed here belongs to `hive`, which sizes the work first and calls blueprint's phases as needed. Hand off instead of running: when the user is scoping work they will NOT implement themselves ("another team will pull this in", "write up a ticket for X"), route to `draft-ticket`. Skip only if the user explicitly opts out ("just do it", "quick fix", "no plan needed") or the task is a single trivial edit.
+description: Use this skill when the user names it — "/blueprint", "blueprint this", "run blueprint on X" — or when an orchestrator invokes it with `caller=hive` and a `phase=` argument. Drives a short discovery questionnaire, settles the foundation first (data model, access patterns, API/event contracts) with an independent review, then orchestrates reviewed spec and implementation-plan documents in a gitignored `.claude-plans/` workspace, with a handoff dossier and decision record so the user can gatekeep before any code is written. Substantive engineering work that the user has NOT explicitly routed here belongs to `hive`, which sizes the work first and calls blueprint's phases as needed. Hand off instead of running: when the user is scoping work they will NOT implement themselves ("another team will pull this in", "write up a ticket for X"), route to `draft-ticket`. Skip only if the user explicitly opts out ("just do it", "quick fix", "no plan needed") or the task is a single trivial edit.
 ---
 
 # Blueprint
 
-Spec and plan first, code never before the user gates it. Subagents do the heavy lifting; the human is the gatekeeper.
+Foundation, then spec, then plan; code never before the user gates it. Subagents do the heavy lifting; the human is the gatekeeper.
 
-**Announce at start:** "Using blueprint to discover, spec, and plan this before we touch code."
+**Announce at start:** "Using blueprint to discover, settle the foundation, spec, and plan this before we touch code."
 
 ## When to run, when to skip
 
@@ -48,11 +48,12 @@ A caller may pass any of these in the invocation prompt. All are optional; a bar
 - **`WORKSPACE_PATH=<dir>`** — use this pre-created workspace; skip workspace creation (see "Before creating the workspace").
 - **`PLAN_PATH=<file>`** — the plan file to operate on when the caller already knows it.
 - **`revise=<reason>`** — this is a pushback round: write `spec.v<N+1>.md` / `plan.v<N+1>.md` per the existing pushback rules rather than reconciling in place.
-- **`phase=discovery|spec|plan|all`** — which phase to run:
+- **`phase=discovery|foundation|spec|plan|all`** — which phase to run:
 
 | `phase=` | Runs | Produces | Returns |
 |---|---|---|---|
 | `discovery` | Phase 1 | `handoff.md` | fixed-shape report |
+| `foundation` | Phase 1b + Phase 1c | `foundation.v<N>.md` reconciled + stamped, or a logged skip | fixed-shape report |
 | `spec` | Phase 2 + Phase 3 | `spec.v<N>.md` reconciled + stamped | fixed-shape report |
 | `plan` | Phase 5 + Phase 5b | `plan.v<N>.md` reconciled + stamped | fixed-shape report |
 | `all` (default) | Phases 1–7 | everything | today's behaviour |
@@ -86,6 +87,7 @@ All artifacts live in a **gitignored** `.claude-plans/` directory at the repo ro
 .claude-plans/
 └── <YYYY-MM-DD>-<slug>/
     ├── handoff.md          # discovery findings: any fresh LLM can pick this up cold
+    ├── foundation.v1.md    # data model / contracts, settled before the spec (absent when there is none)
     ├── spec.v1.md          # first spec draft (the "what")
     ├── spec.v2.md          # next version, written when user pushes back
     ├── plan.v1.md          # first implementation plan (the "how")
@@ -94,7 +96,7 @@ All artifacts live in a **gitignored** `.claude-plans/` directory at the repo ro
     └── open-questions.md   # deferred questions / decisions auto-mode rolled with — user reviews after
 ```
 
-**Versioning convention:** spec and plan are *always* written as numbered files — never a bare `spec.md` or `plan.md`. The **current** version is the highest N (`ls spec.v*.md | sort -V | tail -1`). Reviewers and the user always operate on that highest-numbered file. `handoff.md`, `decisions.md`, and `open-questions.md` are append-only artifacts and stay unnumbered.
+**Versioning convention:** foundation, spec and plan are *always* written as numbered files — never a bare `spec.md` or `plan.md`. The **current** version is the highest N (`ls spec.v*.md | sort -V | tail -1`). Reviewers and the user always operate on that highest-numbered file. `handoff.md`, `decisions.md`, and `open-questions.md` are append-only artifacts and stay unnumbered.
 
 `open-questions.md` is the running log of things the agent didn't pause to ask about (auto mode) or things that surfaced during work the user wants to revisit. Surfaced at end of run ("3 deferred questions in open-questions.md"). When continuing related work in a follow-up session, Phase 1 reads it first.
 
@@ -111,14 +113,18 @@ All artifacts live in a **gitignored** `.claude-plans/` directory at the repo ro
 
 ```dot
 digraph phases {
-    "1. Discovery" -> "2. Spec draft" -> "3. Spec review" -> "4. Spec gate (human)";
+    "1. Discovery" -> "1b. Foundation draft" -> "1c. Foundation review" -> "2. Spec draft";
+    "1. Discovery" -> "2. Spec draft" [label="no foundation (logged skip)"];
+    "2. Spec draft" -> "3. Spec review" -> "4. Spec gate (human)";
     "4. Spec gate (human)" -> "5. Plan draft" -> "5b. Plan review" -> "6. Plan gate (human)" -> "7. Execution handoff";
     "4. Spec gate (human)" -> "2. Spec draft" [label="pushback (write spec.v<N+1>.md)"];
     "6. Plan gate (human)" -> "5. Plan draft" [label="pushback (write plan.v<N+1>.md)"];
 }
 ```
 
-Two review rounds, two human gates. The reviews have different lenses — Phase 3 asks *is this the right shape*, Phase 5b asks *does this shape get built correctly and completely*. The human's job at Phase 4 is the scope veto ("we don't need CloudFront here"); at Phase 6 it's a skim, because the plan reviewer already did the line-by-line pass.
+Up to three review rounds, two human gates plus a foundation check-in. The reviews have different lenses: Phase 1c asks *does the model match what the code and domain guarantee*, Phase 3 asks *is this the right shape*, Phase 5b asks *does this shape get built correctly and completely*.
+
+**Why the foundation comes first.** The data model and external contracts are the parts of a change that cost a migration to undo, and the technical design depends on them: indexes follow access patterns, handlers follow contracts. A spec that settles the schema in its sixth section, after connection strategy and retry helpers, has designed the dependants before the thing they depend on. So the foundation is drafted and independently reviewed on its own, and the spec and plan build on it. The human's job at Phase 4 is the scope veto ("we don't need CloudFront here"); at Phase 6 it's a skim, because the plan reviewer already did the line-by-line pass.
 
 ## Context-clear gates (lean-context policy)
 
@@ -194,7 +200,7 @@ Mode (interactive vs auto) is resolved by the **"Autonomy is granted, never infe
 
 8. **Free-form questions for depth.** Once core decisions are pinned, switch to typed dialogue for the open-ended stuff — invariants the user knows that aren't in the code, edge cases they've hit before, performance/compliance constraints, who else is touching this area. One question per message. Stop when you have enough to draft.
 
-9. **Write `handoff.md`** using the template in `references/handoff-template.md`. Lead with the goal in one sentence, then context, constraints, open questions resolved, and pointers to the files/docs you read.
+9. **Write `handoff.md`** using the template in `references/handoff-template.md`. Lead with the goal in one sentence, then context, constraints, open questions resolved, and pointers to the files/docs you read. Fill in its `**Foundations:**` line (the kinds in `references/foundation-template.md`, or `none — <why>`). Phase 1b and hive both read that line to decide whether a foundation phase runs, so err toward listing a kind when unsure; a foundation phase that finds nothing to do costs one short subagent, and a missed one is the failure this phase exists to prevent.
 
 10. **Emit the Phase 1 context-clear gate** (see "Context-clear gates" above). The phase name is `Phase 1 — Discovery`; the next phase is `Phase 2 — Spec draft`; the artifact is `handoff.md` (plus any `research.md`, `visual-digests/`, and the `tech-brief` digest folded in). Phase 1 is typically the heaviest context-burner — subagent recon, knowledge-capture digest, pre-task-research fan-out, and the questionnaire all live in this session — so the *clear* option is the default recommendation here.
 
@@ -211,6 +217,10 @@ Mode (interactive vs auto) is resolved by the **"Autonomy is granted, never infe
     - research.md — pre-task-research output (if present)
     - visual-digests/ — mockup digests (if present)
 
+    If handoff.md's Foundations line is not `none`, first run Phase 1b
+    (foundation draft) and Phase 1c (foundation review) to produce
+    foundation.v1.md, and pause for the foundation check-in.
+
     Re-read those files, then draft spec.v1.md per blueprint's
     references/spec-template.md — decision-led, signatures not bodies.
     Do NOT re-run discovery questions; they are already captured.
@@ -221,9 +231,31 @@ Mode (interactive vs auto) is resolved by the **"Autonomy is granted, never infe
 
 **Auto mode note:** in auto mode, steps 7–8 don't fire prompts — the agent reasons about repo state, pre-task-research output, and visual-digest output to make assumptions itself, and logs every assumption it would have asked about to `open-questions.md` with the format documented at workspace layout above.
 
+### Phase 1b — Foundation draft (subagent)
+
+Goal: settle the parts of the change that everything else is built on (persistent data model, external contracts, event schemas, file/config formats, public library interfaces) before any technical design exists.
+
+1. **Decide whether there is a foundation.** Read `handoff.md`'s `**Foundations:**` line. `none` with a reason that holds up (a pure refactor behind an unchanged interface, a docs change, a fix inside existing contracts) → append `## <date> — no foundation phase` to `decisions.md` with the reason, write nothing else, and return `STATUS: OK` with `PATH: none` and the reason in `GOAL`. Missing line or any listed kind → continue.
+2. **Dispatch the drafter:** `general-purpose`, `model: opus`. Give it the workspace path, the repo root, `references/foundation-template.md`, and the Foundations line. Tell it to invoke `data-model-builder` for persistent data and `api-builder` for contracts and events, each with `caller=blueprint` (if either skill is not installed, follow the template's section order directly), to write `foundation.v<N>.md`, and to return **the fixed-shape report, not the document**. It may return `STATUS: NEEDS_CONTEXT` rather than guess.
+3. **Brief it for rigor, not size.** Pass the user's request and handoff as they are. Do not add framing such as "keep it proportionate", "it's only a spike", or "say which constraints are worth their cost". Those phrases tell a drafter to trade correctness for brevity, and the drafter will. If the work really is small, the scope in `handoff.md` already says so; scope narrows which entities and operations are modeled, not how carefully.
+
+### Phase 1c — Foundation review (independent opus subagent)
+
+**One `general-purpose` Agent with `model: opus`**, using the foundation-review prompt in `references/reviewer-prompts.md`. It gets the foundation, `handoff.md`, and the repo, and **not** the drafter's report or reasoning. It derives invariants from the code before reading the foundation's own list, then challenges every optional field, blob-held collection, unenforced relationship, unjustified index and unserved access pattern.
+
+This review is not scaled down for trivial work the way Phase 3 is. A single new table still gets it, because that table's shape outlives everything else in the change. Failure policy: retry once, then stamp `UNREVIEWED` and say so in `EYES-ON`.
+
+Reconcile into `foundation.v<N>.md` in place, write the provenance stamp, put the reviewer's verdict line in the at-a-glance block, and log disagreements in `decisions.md`.
+
+**Foundation check-in.** Interactive standalone: show the at-a-glance block and the verdict and ask approve / push back / I'll read the file, the same pattern as Phase 4. Pushback writes `foundation.v<N+1>.md`. Under `caller=hive`: return the fixed-shape report with the verdict as the first `EYES-ON` bullet, and hive decides whether to surface or gate (see hive's oversight table). Auto standalone: print the at-a-glance block and verdict, log `auto-continued past foundation check-in` to `open-questions.md`, and proceed.
+
+**Revising the foundation later.** If the spec or plan drafter finds the foundation wrong, it stops with `NEEDS_CONTEXT` naming the problem. The fix is `foundation.v<N+1>.md` (re-reviewed if the change is substantive), never a silent divergence in the spec.
+
 ### Phase 2 — Draft the spec (subagent)
 
 Dispatch a `general-purpose` subagent to draft `spec.v1.md` from `handoff.md` (or `spec.v<N+1>.md` on pushback — see Phase 4). Give it the workspace path, the repo root, and `references/spec-template.md`; tell it to return **the fixed-shape report, not the document** — `GOAL` / `DECISIONS` / `EYES-ON` / `PATH` / `STATUS` / `LINES`, 20-line budget, exactly as defined under "The fixed-shape report" above. The document lives on disk. Tell it explicitly that it may return `STATUS: NEEDS_CONTEXT` with `QUESTION` / `DEFAULT` / `IMPACT` rather than guess at a missing fact.
+
+When `foundation.v<N>.md` exists, give it to the drafter as **approved input**: the spec cites it for the data model and contracts and adds only what the foundation does not decide. If the spec cannot be written without changing the foundation, the drafter returns `NEEDS_CONTEXT` naming the conflict instead of diverging.
 
 The spec is the **human's veto surface**: decisions and the alternatives they beat, architecture, contracts, data model, edge and failure behavior. **Signatures, not bodies** — function implementations, markup, and query internals belong to the plan. See `references/spec-template.md` for the full boundary rule.
 
@@ -286,7 +318,9 @@ If the same gate keeps producing revisions, the disagreement is probably upstrea
 
 Dispatch a `general-purpose` subagent to draft `plan.v1.md` from the approved spec (or `plan.v<N+1>.md` on pushback — see Phase 6). Give it the workspace path, the repo root, `references/plan-template.md`, and instructions to return **the fixed-shape report** — `GOAL` / `DECISIONS` / `EYES-ON` / `PATH` / `STATUS` / `LINES`, 20-line budget, per "The fixed-shape report" above — rather than the document. Tell it explicitly that it may return `STATUS: NEEDS_CONTEXT` with `QUESTION` / `DEFAULT` / `IMPACT` rather than guess at a missing fact.
 
-**Absent spec is legal.** `phase=plan` must tolerate a workspace with no `spec.v*.md` — that is the plan-only path. Say so in the dispatch: with no spec on disk, the drafter grounds in `handoff.md` plus the repo. Do not leave this for the drafter to infer.
+**Absent spec is legal.** `phase=plan` must tolerate a workspace with no `spec.v*.md` — that is the plan-only path. Say so in the dispatch: with no spec on disk, the drafter grounds in `handoff.md`, `foundation.v<N>.md` if present, plus the repo. Do not leave this for the drafter to infer.
+
+**A foundation, when present, is part of the contract.** Every table, constraint, index, endpoint and event in `foundation.v<N>.md` gets a task, and schema and migration tasks come before the code that uses them.
 
 The plan is the **executor's** document. Optimize for *a weaker model executes this without thinking architecturally and without exploring the repo*. That means intent, contracts, traps, and verification — **not** pasted implementations or pasted test bodies. Pasted code goes stale against the repo, produces tests shaped to match the implementation, and crowds out the trap-naming that actually prevents mistakes. `references/plan-template.md` carries the full rationale, the "when code IS worth pasting" heuristic, and the task shape.
 
@@ -304,7 +338,7 @@ Three things every plan must have:
 
 This round is what makes a skimmable plan safe. The human reads the plan for shape and frontier; the reviewer does the line-by-line pass.
 
-Give the reviewer the plan and the approved spec. When a spec exists, do **not** give it `handoff.md` — the spec carries the constraints by now, and the handoff adds a second, possibly stale, copy of the contract.
+Give the reviewer the plan, the approved spec, and `foundation.v<N>.md` when one exists. When a spec exists, do **not** give it `handoff.md` — the spec carries the constraints by now, and the handoff adds a second, possibly stale, copy of the contract.
 
 **No spec on disk (plan-only path):** pass `handoff.md` in the spec slot and append this line, verbatim, to the reviewer prompt — the prompt file itself does not change:
 
@@ -385,6 +419,7 @@ Every non-obvious choice, ADR-style (write at end of Phase 1, Phase 3, and on ev
 
 Blueprint stands alone and composes loosely with siblings — it never embeds them. Sibling-installed detection: probe `~/.claude/skills/<name>/SKILL.md` or `~/.claude/plugins/cache/**/skills/<name>/SKILL.md`. If a sibling isn't installed, mention it once and proceed without it.
 
+- **`data-model-builder`, `api-builder`:** Phase 1b's drafter invokes them with `caller=blueprint` for persistent data and for contracts/events. Missing → the drafter follows `references/foundation-template.md`'s section order directly.
 - **`knowledge-capture`:** Phase 1 reads its digest (read-only) into `handoff.md` **only when `.claude-knowledge/` already exists**. Absent directory means skip silently — no note.
 - **`tech-brief`:** Phase 1 reads existing briefs matching libraries and services in the request or repo manifests. **Read-only; no create offer** — the user runs `/tech-brief` when they want one. Briefs live centrally at `~/.claude/data/tech-briefs/<ecosystem>/<library>.md`, not per-repo.
 - **`pre-task-research`:** Phase 1 offers it interactively (or auto-runs on heuristic hit). Output `research.md` folds into `handoff.md`.
@@ -396,6 +431,8 @@ Blueprint stands alone and composes loosely with siblings — it never embeds th
 
 - **Don't draft the spec in chat before writing the file.** Write directly to `spec.v<N>.md`; chat is for orientation and gates.
 - **Don't skip Phase 1 because the request "seems clear".** A 60-second questionnaire catches more rework than it costs.
+- **Don't design the technical layer before the foundation.** Data model and contracts first; connections, retries and deployment are built around them.
+- **Don't brief a drafter to trade rigor for size.** "Spike" and "small" narrow scope, not care. Constraints are the default; dropping one needs a reason.
 - **Don't let the spec grow implementations.** Signatures, schemas, and decisions — bodies belong to the plan. A spec the human can't read in a few minutes has stopped being a gate.
 - **Don't paste finished code into the plan** to feel thorough. It goes stale, it fakes TDD, and it displaces the traps and contracts that actually help the executor.
 - **Don't write comments into a plan's code blocks.** Whatever a pasted block contains, the executor pastes. Rationale belongs in the plan's prose and `decisions.md`; if it must live at the code site, tell the executor to add a one-line comment rather than pre-writing four.
