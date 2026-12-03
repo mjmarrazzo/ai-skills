@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// Validate a dossier JSON file and render it to one self-contained HTML file.
-//
-//   node dossier.mjs validate <dossier.json>
-//   node dossier.mjs build    <dossier.json> [--out <file.html>] [--open]
+// Create, edit, validate and render a dossier: one JSON file per piece of work,
+// rendered to one self-contained HTML file. GUIDE.md is the writer's reference.
 //
 // No dependencies. Exit 0 when clean, 1 with one line per violation, 2 on usage errors.
+// Every command that changes the file validates the result first and writes nothing if it fails.
 
-import { readFileSync, writeFileSync, existsSync, statSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, mkdtempSync, mkdirSync, copyFileSync, renameSync } from 'node:fs';
 import { dirname, resolve, join, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
@@ -90,6 +89,14 @@ const VERSIONED = ['foundation', 'spec', 'plan'];
 function semantic(d, dir, errs) {
   const latest = (name) => d[name]?.revisions.at(-1);
   const blockIds = (rev) => new Set((rev?.blocks || []).map((b) => b.id));
+
+  if (!d.brief && VERSIONED.some((name) => d[name])) {
+    errs.push('brief: required before foundation, spec or plan is written');
+  }
+  const fnd = d.brief?.foundations;
+  if (fnd && !fnd.kinds.length && !fnd.reason) {
+    errs.push('brief.foundations.reason: required when kinds is empty; say why this work has no foundation');
+  }
 
   for (const name of VERSIONED) {
     (d[name]?.revisions || []).forEach((rev, i) => {
@@ -217,6 +224,15 @@ function semantic(d, dir, errs) {
   })(d, '');
 }
 
+function validateDoc(doc, dir) {
+  const errs = [];
+  check(SCHEMA, doc, '$', errs);
+  for (let i = 0; i < errs.length; i++) errs[i] = errs[i].replace(/^\$\.?/, '');
+  // Referential checks assume the shape is right; running them on a malformed doc only adds noise.
+  if (!errs.length) semantic(doc, dir, errs);
+  return errs;
+}
+
 function validate(file) {
   let doc;
   try {
@@ -224,12 +240,179 @@ function validate(file) {
   } catch (e) {
     return { doc: null, errs: [`${file}: ${e.message}`] };
   }
-  const errs = [];
-  check(SCHEMA, doc, '$', errs);
-  for (let i = 0; i < errs.length; i++) errs[i] = errs[i].replace(/^\$\.?/, '');
-  // Referential checks assume the shape is right; running them on a malformed doc only adds noise.
-  if (!errs.length) semantic(doc, dirname(resolve(file)), errs);
-  return { doc, errs };
+  return { doc, errs: validateDoc(doc, dirname(resolve(file))) };
+}
+
+// ---- edit ----
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// plan.latest.blocks[t3].gate  ->  ['plan', 'latest', 'blocks', ['t3'], 'gate']
+function parsePath(path) {
+  const out = [];
+  for (const part of path.split('.')) {
+    const m = /^([^[\]]*)((?:\[[^\]]+\])*)$/.exec(part);
+    if (!m) throw new Error(`bad path segment "${part}"`);
+    if (m[1]) out.push(m[1]);
+    for (const sel of m[2].match(/\[[^\]]+\]/g) || []) out.push([sel.slice(1, -1)]);
+  }
+  return out;
+}
+
+// A selector is an array index (negative counts from the end) or the id of an item.
+function step(node, seg, path, create) {
+  if (Array.isArray(seg)) {
+    if (!Array.isArray(node)) throw new Error(`${path}: [${seg[0]}] needs an array`);
+    if (/^-?\d+$/.test(seg[0])) {
+      const i = Number(seg[0]) < 0 ? node.length + Number(seg[0]) : Number(seg[0]);
+      return { parent: node, key: i };
+    }
+    let i = node.findIndex((x) => x?.id === seg[0]);
+    if (i < 0) {
+      if (!create) throw new Error(`${path}: no item with id "${seg[0]}"`);
+      i = node.push({ id: seg[0] }) - 1;
+    }
+    return { parent: node, key: i };
+  }
+  if (node === null || typeof node !== 'object' || Array.isArray(node)) throw new Error(`${path}: "${seg}" needs an object`);
+  if (seg === 'latest' && Array.isArray(node.revisions)) return { parent: node.revisions, key: node.revisions.length - 1 };
+  return { parent: node, key: seg };
+}
+
+function locate(doc, path, create = false) {
+  const segs = parsePath(path);
+  let ref = { parent: { root: doc }, key: 'root' };
+  for (const seg of segs) {
+    let node = ref.parent[ref.key];
+    // An [id] under a list that does not exist yet (execution.screens, extras) starts the list.
+    if (node === undefined && create && Array.isArray(seg) && !/^-?\d+$/.test(seg[0])) node = ref.parent[ref.key] = [];
+    if (node === undefined) throw new Error(`${path}: nothing at "${Array.isArray(seg) ? `[${seg[0]}]` : seg}"`);
+    ref = step(node, seg, path, create);
+  }
+  return ref;
+}
+
+function readValue(arg) {
+  if (arg === undefined) throw new Error('missing value');
+  const raw = arg === '-' ? readFileSync(0, 'utf8') : arg.startsWith('@') ? readFileSync(arg.slice(1), 'utf8') : arg;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    if (arg === '-' || arg.startsWith('@')) throw new Error(`value is not valid JSON: ${e.message}`);
+    return raw;
+  }
+}
+
+function load(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw new Error(`${file}: ${e.message}`);
+  }
+}
+
+// Validate, then replace the file in one rename so a reader never sees half a document.
+function save(file, doc) {
+  doc.meta.updated = today();
+  const errs = validateDoc(doc, dirname(resolve(file)));
+  if (errs.length) return errs;
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n');
+  renameSync(tmp, file);
+  return [];
+}
+
+const EDITS = {
+  set(doc, path, value) {
+    const { parent, key } = locate(doc, path, true);
+    const last = parsePath(path).at(-1);
+    const byId = Array.isArray(last) && !/^-?\d+$/.test(last[0]);
+    const plain = value !== null && typeof value === 'object' && !Array.isArray(value);
+    // set 'screens[s-home]' {…} keeps the id the path names.
+    parent[key] = byId && plain && value.id === undefined ? { id: last[0], ...value } : value;
+  },
+  merge(doc, path, value) {
+    const { parent, key } = locate(doc, path, true);
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('merge needs a JSON object');
+    parent[key] = { ...(parent[key] || {}), ...value };
+  },
+  add(doc, path, value) {
+    const { parent, key } = locate(doc, path, true);
+    if (parent[key] === undefined) parent[key] = [];
+    if (!Array.isArray(parent[key])) throw new Error(`${path}: not an array`);
+    parent[key].push(value);
+  },
+  remove(doc, path) {
+    const { parent, key } = locate(doc, path);
+    if (Array.isArray(parent)) parent.splice(key, 1);
+    else delete parent[key];
+  },
+};
+
+function revise(doc, name, reason) {
+  if (!VERSIONED.includes(name)) throw new Error(`"${name}" is not versioned; use one of: ${VERSIONED.join(', ')}`);
+  const revs = doc[name]?.revisions;
+  if (!revs?.length) throw new Error(`${name}: nothing to revise yet; write v1 with "set ${name}"`);
+  if (name === 'plan' && doc.execution) throw new Error('plan: frozen once execution exists; record a deviation instead');
+  if (!reason) throw new Error('--reason is required');
+  const next = structuredClone(revs.at(-1));
+  delete next.review;
+  revs.push({ ...next, v: revs.length + 1, date: today(), reason });
+  return revs.length;
+}
+
+function init(dir, opts) {
+  if (!opts.title) throw new Error('--title is required');
+  const tools = join(dir, '.dossier');
+  mkdirSync(tools, { recursive: true });
+  // A copy per workspace, so a dossier keeps rendering with the version that wrote it.
+  for (const f of ['dossier.mjs', 'dossier.schema.json', 'template.html', 'GUIDE.md']) {
+    if (!existsSync(join(tools, f))) copyFileSync(join(HERE, f), join(tools, f));
+  }
+  const file = join(dir, 'dossier.json');
+  if (existsSync(file)) return { file, created: false, errs: [] };
+  const slug = (opts.slug || basename(resolve(dir)).replace(/^\d{4}-\d{2}-\d{2}-/, ''))
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '');
+  const meta = { slug, title: opts.title, opened: today(), tier: opts.tier || 'full', oversight: opts.oversight || 'every-step', status: 'planning' };
+  for (const [flag, key] of [['ticket', 'ticket'], ['ticket-url', 'ticketUrl'], ['repo', 'repo'], ['branch', 'branch']]) {
+    if (opts[flag]) meta[key] = opts[flag];
+  }
+  const doc = { schema: 'dossier/1', meta, decisions: [] };
+  writeFileSync(file, '{}');
+  const errs = save(file, doc);
+  return { file, created: true, errs };
+}
+
+function status(doc) {
+  const latest = (name) => doc[name]?.revisions.at(-1);
+  const m = doc.meta, out = [`${m.slug} · ${m.status} · tier ${m.tier} · oversight ${m.oversight}`];
+  const fnd = doc.brief?.foundations;
+  out.push(`brief: ${doc.brief ? 'written' : 'not written'}${fnd ? ` · foundations: ${fnd.kinds.join(', ') || `none (${fnd.reason})`}` : ''}`);
+  for (const name of VERSIONED) {
+    const rev = latest(name);
+    if (!rev) { out.push(`${name}: not written`); continue; }
+    let line = `${name}: v${rev.v} · ${rev.blocks.length} blocks · review: ${rev.review || 'none recorded'}`;
+    if (name === 'plan') {
+      const i = rev.blocks.findIndex((t) => t.gate !== 'auto');
+      line += ` · first stop: ${i < 0 ? 'none' : `${rev.blocks[i].id} (${rev.blocks[i].gate})`}`;
+    }
+    out.push(line);
+  }
+  const pending = doc.decisions.filter((x) => x.kind === 'auto' && x.status === 'pending');
+  out.push(`decisions: ${doc.decisions.length} · decided for you and pending: ${pending.length}${pending.length ? ` (${pending.map((x) => x.id).join(', ')})` : ''}`);
+  const ex = doc.execution;
+  if (ex) {
+    const plan = doc.plan.revisions.find((r) => r.v === ex.planRev);
+    const by = (s) => ex.tasks.filter((t) => t.status === s).map((t) => t.id);
+    const next = plan.blocks.find((t) => !ex.tasks.some((x) => x.id === t.id && ['done', 'skipped'].includes(x.status)));
+    out.push(`execution: plan v${ex.planRev} · ${by('done').length}/${plan.blocks.length} done${by('blocked').length ? ` · blocked: ${by('blocked').join(', ')}` : ''}`
+      + ` · next: ${next ? next.id : 'none'} · deviations: ${ex.deviations.length}`
+      + ` · checks failing: ${ex.verification.filter((x) => x.result === 'fail').length} · ${ex.finished ? `finished ${ex.finished}` : 'open'}`);
+  } else out.push('execution: not started');
+  return out.join('\n');
 }
 
 // ---- build ----
@@ -277,32 +460,84 @@ function build(file, out) {
 
 // ---- cli ----
 
+const USAGE = `usage: dossier.mjs <command> ...
+  init     <workspace-dir> --title <t> [--slug s] [--ticket k] [--ticket-url u] [--tier t] [--oversight o] [--repo r] [--branch b]
+  validate <dossier.json>
+  build    <dossier.json> [--out <file.html>] [--open]
+  status   <dossier.json>
+  get      <dossier.json> <path>
+  set      <dossier.json> <path> <value>      replace what is at the path
+  merge    <dossier.json> <path> <object>     set some fields, keep the others
+  add      <dossier.json> <path> <value>      append to the array at the path
+  remove   <dossier.json> <path>
+  revise   <dossier.json> <foundation|spec|plan> --reason <why>
+
+path:  dotted keys; [n] is an index, [id] the item with that id, "latest" the newest revision.
+       plan.latest.blocks[t3]   execution.tasks[t3]   decisions[d-queue-choice].status
+value: JSON, or a bare string; @file reads JSON from a file, - from stdin.`;
+
+function flags(args) {
+  const out = {};
+  for (let i = 0; i < args.length; i++) {
+    if (args[i].startsWith('--')) out[args[i].slice(2)] = args[i + 1]?.startsWith('--') || args[i + 1] === undefined ? true : args[++i];
+  }
+  return out;
+}
+
+function fail(errs, tail) {
+  console.error(errs.join('\n'));
+  console.error(`\n${errs.length} problem(s)${tail}`);
+  process.exit(1);
+}
+
 const [cmd, file, ...rest] = process.argv.slice(2);
-if (!['validate', 'build'].includes(cmd) || !file) {
-  console.error('usage: dossier.mjs validate <dossier.json>\n       dossier.mjs build <dossier.json> [--out <file.html>] [--open]');
+const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', ...Object.keys(EDITS)];
+if (!COMMANDS.includes(cmd) || !file) {
+  console.error(USAGE);
   process.exit(2);
 }
 
-if (cmd === 'validate') {
-  const { errs } = validate(file);
-  if (errs.length) {
-    console.error(errs.join('\n'));
-    console.error(`\n${errs.length} problem(s) in ${file}`);
-    process.exit(1);
+try {
+  if (cmd === 'init') {
+    const r = init(file, flags(rest));
+    if (r.errs.length) fail(r.errs, ` in ${r.file}`);
+    console.log(`${r.created ? 'created' : 'exists'}: ${resolve(r.file)}\ntool: ${resolve(file, '.dossier', 'dossier.mjs')}`);
+  } else if (cmd === 'validate') {
+    const { errs } = validate(file);
+    if (errs.length) fail(errs, ` in ${file}`);
+    console.log(`ok: ${file}`);
+  } else if (cmd === 'build') {
+    const outFlag = rest.indexOf('--out');
+    const out = outFlag >= 0 ? rest[outFlag + 1] : file.replace(/\.json$/, '') + '.html';
+    const errs = build(file, out);
+    if (errs.length) fail(errs, ` in ${file}; nothing was built`);
+    console.log(`built: ${resolve(out)} (${Math.round(statSync(out).size / 1024)} KB)`);
+    if (rest.includes('--open')) {
+      const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+      spawn(opener, [resolve(out)], { detached: true, stdio: 'ignore', shell: process.platform === 'win32' }).unref();
+    }
+  } else if (cmd === 'status') {
+    console.log(status(load(file)));
+  } else if (cmd === 'get') {
+    const { parent, key } = locate(load(file), rest[0] || '');
+    const v = parent[key];
+    if (v === undefined) throw new Error(`${rest[0]}: not set`);
+    console.log(typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+  } else {
+    const doc = load(file);
+    let done;
+    if (cmd === 'revise') {
+      done = `${rest[0]} v${revise(doc, rest[0], flags(rest.slice(1)).reason)} opened`;
+    } else {
+      if (!rest[0]) throw new Error('missing path');
+      EDITS[cmd](doc, rest[0], cmd === 'remove' ? undefined : readValue(rest[1]));
+      done = `${cmd} ${rest[0]}`;
+    }
+    const errs = save(file, doc);
+    if (errs.length) fail(errs, `; ${file} was not changed`);
+    console.log(`ok: ${done}`);
   }
-  console.log(`ok: ${file}`);
-} else {
-  const outFlag = rest.indexOf('--out');
-  const out = outFlag >= 0 ? rest[outFlag + 1] : file.replace(/\.json$/, '') + '.html';
-  const errs = build(file, out);
-  if (errs.length) {
-    console.error(errs.join('\n'));
-    console.error(`\n${errs.length} problem(s) in ${file}; nothing was built`);
-    process.exit(1);
-  }
-  console.log(`built: ${resolve(out)} (${Math.round(statSync(out).size / 1024)} KB)`);
-  if (rest.includes('--open')) {
-    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-    spawn(opener, [resolve(out)], { detached: true, stdio: 'ignore', shell: process.platform === 'win32' }).unref();
-  }
+} catch (e) {
+  console.error(`dossier: ${e.message}`);
+  process.exit(2);
 }

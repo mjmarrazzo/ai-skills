@@ -22,10 +22,10 @@ Skip silently when: no diff against branch base; diff is docs-only (`.md`, `.txt
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored).
 
 Ensure `.claude-results/` is in `.gitignore` before the first ad-hoc write (idempotent, one-time append).
@@ -47,7 +47,7 @@ Full per-stack detection tables (TS/JS, Python, Go, Rust, JVM/Kotlin, monorepo o
 - **Lint** before typecheck: syntactic errors block type inference; cascading errors obscure the root cause.
 - **Typecheck** before tests: a test passing against a type-unsafe call is not meaningful.
 - **Tests**: most expensive; only after static checks are clean.
-- **Plan verifications**: integration-flavored; always run if the highest-N `plan.v*.md` has explicit verification steps.
+- **Plan verifications**: integration-flavored; always run when the dossier's plan tasks carry `verify` commands.
 - **ui-validation**: slowest; run only when frontend files appear in the diff (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.scss`, HTML templates).
 
 Abort on first failure class within each package. If lint exits non-zero, do not proceed to typecheck — downstream checks on a broken lint are noise, not signal.
@@ -99,15 +99,16 @@ When no orchestrator is present and multiple independent package manifests exist
 
 ## Plan verifications
 
-Tasks in the highest-N `plan.v*.md` include explicit verification steps:
+Every task in the dossier's plan (`D get F plan.latest.blocks`, where `D` is `node <workspace>/.dossier/dossier.mjs` and `F` is `<workspace>/dossier.json`) has a `verify`:
+```json
+{ "command": "pytest tests/foo/test_bar.py::test_x -v", "expect": "PASS" }
 ```
-Run: pytest tests/foo/test_bar.py::test_x -v
-Expected: PASS
-```
+
+Skip tasks that `execution.tasks` marks `skipped`, and `ui` tasks (ui-validation covers those).
 
 Re-run every plan verification on every invocation. Do not trust that execute-plan ran them per task — the final gate confirms the whole set still holds after all tasks complete. Run in listed order, after the test suite. A failing verification is treated as a test failure and handed off to debug-loop.
 
-If no `plan.v*.md` exists or the plan has no verification steps, skip this phase silently.
+If there is no dossier or it has no plan, skip this phase silently.
 
 ## Output format
 
@@ -153,6 +154,16 @@ Write `.claude-plans/<active>/verify.json` at end of every run — pass or fail.
 
 Check `status` semantics: `pass` (ran, exit 0), `fail` (ran, non-zero — flips `result` to `"fail"`), `advisory` (report-only miss, e.g. format; never flips `result`), `skipped` (tool not configured, or scope trimmed for budget — `reason`/`skipped_scope` says why; never flips `result`, but always recorded so finish-branch can see what never ran).
 
+## Recording the result in the dossier
+
+In workspace mode, when the dossier has an `execution` section, replace `execution.verification` with this run's checks so the viewer's Execution tab shows the final gate. `verify.json` is still written; it is what `finish-branch` gates on.
+
+```bash
+D set F execution.verification @<workspace>/verify/<timestamp>/checks.json
+```
+
+One entry per row of the output table: `name` (`lint`, `tests`, `plan: <task-id>`, `ui`), `command`, `result` (`pass` · `fail` · `skipped`; an advisory miss is `pass` with the finding in `detail`), and `detail` (the count, the skip reason, or the first error line). A failing run is recorded as failing; never leave a stale pass in place.
+
 ## Failure handling
 
 | Failure class | First action | Handoff |
@@ -196,8 +207,8 @@ The call graph is: `execute-plan → verify-before-done → [debug-loop | finish
 
 - **Callers:** execute-plan (end of plan); finish-branch (pre-PR gate); direct user invocation.
 - **Calls:** ui-validation (frontend diff, pass `caller=verify-before-done`); debug-loop (any non-format failure, pass `caller=verify-before-done`).
-- **Reads:** verification steps from the highest-N `plan.v*.md`; language config files for tooling detection.
-- **Writes:** `verify.json`; check logs to `verify/<timestamp>/`; reports format changes as advisory (never modifies files by default). Does not write to plan/spec versions or `handoff.md`.
+- **Reads:** each task's `verify` from the dossier's `plan.latest`; language config files for tooling detection.
+- **Writes:** `verify.json`; check logs to `verify/<timestamp>/`; reports format changes as advisory (never modifies files by default). In the dossier it writes `execution.verification` only.
 
 Loose coupling: if ui-validation is not installed, skip the UI check and note it once. If debug-loop is not installed, print the handoff payload and stop.
 

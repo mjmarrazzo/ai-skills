@@ -34,16 +34,17 @@ After matching, surface the specific signal in the suggestion (e.g. "This plan t
 
 **Opt-out:** if user says "just run it", "no worktree", "skip isolation", or "I'll merge later" — proceed without a worktree and note it once.
 
-## Plan path resolution
+## Workspace path resolution
 
-Resolve the plan path **before** entering the worktree. Expect that `EnterWorktree` clears CWD-dependent state, including the `.claude-plans/` directory context. After entry, the worktree has no `.claude-plans/` (gitignored, never committed).
+Resolve the workspace path **before** entering the worktree. Expect that `EnterWorktree` clears CWD-dependent state, including the `.claude-plans/` directory context. After entry, the worktree has no `.claude-plans/` (gitignored, never committed).
 
 ```bash
 ORIGINAL_ROOT=$(git rev-parse --show-toplevel)
-PLAN_PATH="$ORIGINAL_ROOT/.claude-plans/<active-dir>/$(ls "$ORIGINAL_ROOT/.claude-plans/<active-dir>" | grep '^plan\.v.*\.md$' | sort -V | tail -1)"
+WORKSPACE_PATH="$ORIGINAL_ROOT/.claude-plans/<active-dir>"   # the directory holding dossier.json
+test -f "$WORKSPACE_PATH/dossier.json" || echo "no dossier in $WORKSPACE_PATH"
 ```
 
-Pass `PLAN_PATH` explicitly when invoking execute-plan. Do not rely on execute-plan discovering the plan via cwd inference inside the worktree — that resolves to the worktree root, which has nothing.
+Pass `WORKSPACE_PATH` explicitly when invoking execute-plan. Do not rely on execute-plan discovering the workspace via cwd inference inside the worktree — that resolves to the worktree root, which has nothing. The dossier stays in the original checkout; execute-plan reads and writes it there by absolute path.
 
 ## Path A — Native tools (preferred)
 
@@ -83,13 +84,13 @@ After entering the worktree, print:
 isolated-work — worktree ready
   Path:   <worktree-path>
   Branch: <branch-name>  (based on origin/<base>)
-  Plan:   <PLAN_PATH>
+  Dossier: <WORKSPACE_PATH>/dossier.json
 Handing off to execute-plan. Main checkout untouched.
 ```
 
-Then invoke execute-plan with the resolved plan path:
+Then invoke execute-plan with the resolved workspace path:
 
-> "Read your plan from `$PLAN_PATH`. caller=isolated-work"
+> "WORKSPACE_PATH=$WORKSPACE_PATH caller=isolated-work"
 
 The `caller=isolated-work` flag tells execute-plan not to re-suggest isolated-work (its "already inside worktree" guard handles the cycle; pass the flag for consistency).
 
@@ -113,7 +114,7 @@ Surface a completion block — do not auto-merge, auto-PR, or auto-cleanup:
 isolated-work — execution complete
   Worktree: <path>   Branch: <branch-name>
 
-To PR:        invoke finish-branch (reads spec/handoff/decisions from original checkout)
+To PR:        invoke finish-branch (reads the dossier from the original checkout)
               or: cd <path> && gh pr create --base <base>
 To clean up:  ExitWorktree(action: "remove")      (Path A)
               git worktree remove <path>           (Path B, after merge)
@@ -177,9 +178,9 @@ Do not auto-clean. The user may have parked work there intentionally. Path A wor
 ## Anti-patterns
 
 - **Using `git worktree add` when `EnterWorktree` is available.** Always check for Path A first; bypassing the harness creates state it cannot manage.
-- **Two execute-plan sessions against the same `.claude-plans/<dir>` workspace.** HARD constraint — `progress.json` races are unhandled; a second session needs a different workspace slug.
+- **Two execute-plan sessions against the same `.claude-plans/<dir>` workspace.** HARD constraint — two writers of one dossier's `execution` lose updates; a second session needs a different workspace slug.
 - **Worktree-as-a-fork.** This skill wraps a single bounded execution; long-lived parallel worktrees belong to the user's direct git workflow.
-- **Forgetting the plan lives in the original checkout.** `.claude-plans/` is empty in the worktree; resolve `PLAN_PATH` before entering.
+- **Forgetting the plan lives in the original checkout.** `.claude-plans/` is empty in the worktree; resolve `WORKSPACE_PATH` before entering.
 - **Symlinking `node_modules` / `target` / `.venv` across worktrees.** Run a fresh install instead (see CI / build artifacts).
 - **Copying artifacts out of the worktree by hand.** Exit is merge or PR, not manual copy.
 - **Auto-removing the worktree on failure.** The worktree is the debugging surface; only remove after explicit abandon with user confirmation.
@@ -189,7 +190,7 @@ Do not auto-clean. The user may have parked work there intentionally. Path A wor
 
 - **Callers:** execute-plan (on risky-plan signals), or the user directly ("sandbox this", "do this in a worktree").
 - **Wraps:** execute-plan primarily; any invasive operation (large refactor, schema migration) can use this as a wrapper.
-- **Calls:** finish-branch on success (reads spec/handoff/decisions from original checkout); debug-loop on failure (optional hand-off).
-- **Reads:** the current plan (highest-N `plan.v*.md`) from the original checkout's `.claude-plans/<active-dir>/` — resolved before entering the worktree.
+- **Calls:** finish-branch on success (reads the dossier from the original checkout); debug-loop on failure (optional hand-off).
+- **Reads:** nothing from the dossier itself; it resolves the original checkout's `.claude-plans/<active-dir>/` (the directory with `dossier.json`) before entering the worktree and passes it on.
 - **Writes:** nothing to the original checkout during execution. On Path B, may append to `.gitignore` (one-line user confirmation) if using a project-local worktree path.
 - **Sibling fallback:** if a sibling is absent, mention it once and proceed. Surface `gh pr create` if `finish-branch` is missing; surface failure and stop if `debug-loop` is missing. Installed check: `~/.claude/skills/<name>/SKILL.md` OR `~/.claude/plugins/cache/**/skills/<name>/SKILL.md`.

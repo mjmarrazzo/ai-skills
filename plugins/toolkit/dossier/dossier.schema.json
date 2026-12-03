@@ -3,7 +3,7 @@
   "title": "Dossier",
   "description": "One JSON file per piece of work: brief, foundation, spec, decisions, plan and execution record. dossier.mjs validates it and renders it to a single HTML file.",
   "type": "object",
-  "required": ["schema", "meta", "brief", "decisions"],
+  "required": ["schema", "meta", "decisions"],
   "additionalProperties": false,
   "properties": {
     "schema": { "const": "dossier/1" },
@@ -81,6 +81,45 @@
             }
           }
         },
+        "open": {
+          "description": "Questions discovery could not settle. Each one blocks the spec or plan until answered.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "foundations": {
+          "description": "Which hard-to-change parts this work adds or alters. Empty kinds with a reason means there is no foundation phase.",
+          "type": "object",
+          "required": ["kinds"],
+          "additionalProperties": false,
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "items": { "enum": ["persistent-data", "external-contract", "event-schema", "file-format", "library-interface"] }
+            },
+            "reason": { "$ref": "#/$defs/text" }
+          }
+        },
+        "orientation": {
+          "description": "Where the work lives in the repo.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "role"],
+            "additionalProperties": false,
+            "properties": { "path": { "$ref": "#/$defs/text" }, "role": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "conventions": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "known": {
+          "description": "Gotchas and stack facts from prior knowledge, briefs or research.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "source"],
+            "additionalProperties": false,
+            "properties": { "text": { "$ref": "#/$defs/text" }, "source": { "$ref": "#/$defs/text" } }
+          }
+        },
         "pointers": {
           "type": "array",
           "items": {
@@ -113,6 +152,7 @@
         "hardestToChange": { "$ref": "#/$defs/text" },
         "riskiestInvariant": { "$ref": "#/$defs/text" },
         "ruledOut": { "$ref": "#/$defs/text" },
+        "gaps": { "$ref": "#/$defs/text" },
         "review": { "$ref": "#/$defs/text" },
         "blocks": {
           "type": "array",
@@ -416,6 +456,9 @@
         "planRev": { "type": "integer" },
         "started": { "$ref": "#/$defs/date" },
         "finished": { "$ref": "#/$defs/date" },
+        "baseSha": { "$ref": "#/$defs/text" },
+        "mode": { "enum": ["subagent-per-task", "inline"] },
+        "checkpoint": { "enum": ["per-task", "per-n", "on-failure-only"] },
         "tasks": {
           "type": "array",
           "items": {

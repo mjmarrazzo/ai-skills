@@ -125,18 +125,18 @@ The reason this layer exists: post-hoc parent-side truncation breaks URLs and pr
 Cache check at skill start:
 
 ```bash
-test -f .claude-plans/<active>/research.md && \
-  test $(($(date +%s) - $(stat -f %m .claude-plans/<active>/research.md 2>/dev/null \
-         || stat -c %Y .claude-plans/<active>/research.md))) -lt 86400
+node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json 'extras[research].blocks[research-run].body'
 ```
 
-Cache hit: reuse existing file. Skip all fan-out, all token spend, all subagent dispatch.
+Hit when the tab exists and its `Run at:` is less than 24h ago.
+
+Cache hit: reuse the existing tab. Skip all fan-out, all token spend, all subagent dispatch.
 
 Cache miss: full fan-out.
 
 Bypass via `fresh=true` (caller param) or natural phrases ("fresh research", "re-run research", "ignore the cache").
 
-The cache key is implicit: workspace path + file existence + mtime <24h. No topic-hash. Same-topic rephrasings hit; cross-workspace runs miss; same-topic-new-workspace runs miss.
+The cache key is implicit: workspace path + Research tab existence + run time <24h. No topic-hash. Same-topic rephrasings hit; cross-workspace runs miss; same-topic-new-workspace runs miss.
 
 ---
 
@@ -153,13 +153,13 @@ budget:
 
 When overrides land, the parent passes `<N>` and `<M>` to each subagent prompt via template substitution. The 25-word takeaway rule and the record format are NOT tunable — they're load-bearing for the validation regex.
 
-Total budget caps above 500 lines start to defeat the skill's purpose (parent re-summarization risk). The skill warns once in `open-questions.md` when `total_lines > 500`:
+Total budget caps above 500 lines start to defeat the skill's purpose (parent re-summarization risk). The skill warns once (in the auto decision, or in chat) when `total_lines > 500`:
 
 ```markdown
 ## <date> — pre-task-research — large total_lines override
 **What we rolled with:** total_lines = <N>
 **Why:** caller override
-**You might want to revisit if:** research.md becomes harder to skim than the source pages
+**You might want to revisit if:** the research tab becomes harder to skim than the source pages
 ```
 
 ---

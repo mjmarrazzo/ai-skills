@@ -15,9 +15,9 @@ An API designed from the tables exposes the storage and is hard to evolve: every
 
 ## Inputs
 
-- The data model: entities, relationships, access patterns. In a blueprint run this is the data-model section of `foundation.v<N>.md`. Standalone, read the schema or ask for it. If there is genuinely no persistent state, say so and design from the domain.
+- The data model: entities, relationships, access patterns. In a blueprint run these are the `entity` and `table` blocks already in the dossier's `foundation` (`get <workspace>/dossier.json foundation.latest`). Standalone, read the schema or ask for it. If there is genuinely no persistent state, say so and design from the domain.
 - Existing contracts in the repo. Match their conventions unless the change is meant to replace them.
-- **`caller=blueprint`:** `WORKSPACE_PATH`. Write the contract section of `foundation.v<N>.md` and return blueprint's fixed-shape report.
+- **`caller=blueprint`:** `WORKSPACE_PATH`. Write the contract as blocks in the dossier's `foundation` section (below) and return blueprint's fixed-shape report.
 
 ## The process
 
@@ -70,6 +70,8 @@ They hold the conventions that date. When a repo already has a convention, the r
 ## Output
 
 The contract section, in this order: callers and jobs → resources (with nesting decisions) → operations (with authorization and access pattern per row) → cross-cutting rules → evolution notes → gaps sent back to the data model → open questions. Lead with a three-to-five-line **at a glance**: resource count, the nesting decision most worth vetoing, the riskiest cross-cutting choice, any gap.
+
+**`caller=blueprint`:** the output is blocks appended to the current `foundation` revision in `<workspace>/dossier.json`, not a document. Read `<workspace>/.dossier/GUIDE.md` for the commands and blueprint's `references/foundation.md` for the block mapping: operations as a `table` block (Operation, Method and path or topic, Authz, Access pattern, Errors), request, response and event shapes as `code` blocks, cross-cutting rules and evolution as `note` blocks, nesting choices as `architectural` decisions. The at-a-glance lines go into the revision's `summary`, `hardestToChange` and `gaps`, merged with what the data model already put there. A gap sent back to the data model goes in `gaps` and in your report's `EYES-ON`.
 
 ## Anti-patterns
 

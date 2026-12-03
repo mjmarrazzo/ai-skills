@@ -24,7 +24,7 @@ Skip when: user explicitly opts out ("don't bother", "skip the knowledge capture
 
 **Default: interactive.** Sibling-skill writes are queued during the session and presented as one batched prompt at session end (typically by `finish-branch` at its pre-flight gate). `TodoWrite` surfaces "N pending captures" mid-session so the user sees what's pending without being asked yet.
 
-**Autonomous (opt-in):** triggered by explicit phrase ("go full auto", "autonomous", "no questions", "skip the gates") or caller param `mode=auto`. In auto mode, proposed entries are logged to `.claude-plans/<active>/open-questions.md` (or `./.claude-results/<ts>/open-questions.md` ad-hoc) as deferred reviewables. NO entry is persisted to the kind-files without an explicit user ack. The "always ask" rule is mode-agnostic for v1.
+**Autonomous (opt-in):** triggered by explicit phrase ("go full auto", "autonomous", "no questions", "skip the gates") or caller param `mode=auto`. In auto mode, each proposed entry is recorded as a pending `auto` decision in the workspace's `dossier.json` (`<workspace>/.dossier/GUIDE.md` § Decisions) (or appended to `./.claude-results/<ts>/open-questions.md` ad-hoc) as a deferred reviewable. NO entry is persisted to the kind-files without an explicit user ack. The "always ask" rule is mode-agnostic for v1.
 
 ## Directory layout (pinned)
 
@@ -109,7 +109,7 @@ The skill NEVER writes silently. Three paths converge on one rule:
    >
    > Save these? (Yes all / Choose each / Skip all / Edit)
 
-2. **Sibling-skill write (auto mode):** append to `.claude-plans/<active>/open-questions.md` as a deferred reviewable. No prompt mid-session. User reviews at end of run.
+2. **Sibling-skill write (auto mode):** add a pending `auto` decision to the workspace dossier — `title`: "Save to project knowledge: <entry title>", `decision`: the proposed entry (kind, context, lesson), `why`: what prompted it, `phase`: the caller's phase, `reversible: easy`. No prompt mid-session. The user accepts or rejects it in the dossier viewer; **only an accepted one is then written to `.claude-knowledge/`** (on the next invocation, or when the user pastes their review).
 
 3. **User-initiated phrase** ("remember this", "save that"): one immediate question — "OK, what's the gotcha (or pattern or stack-note)?" — synthesize the entry, queue it the same way a sibling-skill write would be queued. Same batched gate at session end. The user already asked, so we ask back; we still don't persist without an ack.
 
@@ -132,15 +132,15 @@ Idempotent — subsequent writes skip steps 1-5.
 
 `.claude-knowledge/` is **per-repo**, at the repo root, NOT under `.claude-plans/<workspace>/`. Knowledge spans workspaces.
 
-Auto-mode deferred entries DO go to the active workspace's `open-questions.md`, resolved as follows.
+Auto-mode deferred entries DO go to the active workspace's dossier, resolved as follows.
 
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored).
 
 ## Ticket-convention detection
@@ -176,5 +176,5 @@ Sibling-installed check (callers MUST run before invoking): `~/.claude/skills/kn
 - **Mid-session per-checkpoint prompts** — queue and batch; only user-initiated capture gets one immediate question.
 - **Parsing with anything but the pinned greps** — the grep patterns in `references/entry-format.md` are the contract.
 - **Materializing the directory on first READ** — first-read on a missing dir is an empty digest with zero side effects.
-- **Promoting auto-mode writes past the deferred-review log** — auto means "log to `open-questions.md` for later review", never "write without asking".
+- **Promoting auto-mode writes past the deferred-review log** — auto means "record a pending decision for later review", never "write without asking".
 - **Capturing user preferences** — "I prefer X" facts belong in built-in memory, not the repo knowledge log.

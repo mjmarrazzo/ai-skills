@@ -1,6 +1,6 @@
 ---
 name: pre-task-research
-description: Use this skill BEFORE planning when the user says "research before planning", "deep dive on X first", "look it up before we touch this", "what do we already know about Y". Also auto-invoked by `blueprint` Phase 1 for unfamiliar or large work (more than 5 files, new subsystem, cross-cutting concerns) when the user opts in. Fans out parallel subagents across local knowledge, library briefs (sibling-skill), Confluence, JIRA (gated on ticket-tracker detection), recent PRs, AWS docs, and Microsoft Learn; enforces line budgets in-prompt; writes a citation-rich `research.md`. Default is interactive — asks which sources to query before fan-out. Skip only on explicit opt-out ("skip research", "just plan it") or trivial requests.
+description: Use this skill BEFORE planning when the user says "research before planning", "deep dive on X first", "look it up before we touch this", "what do we already know about Y". Also auto-invoked by `blueprint` Phase 1 for unfamiliar or large work (more than 5 files, new subsystem, cross-cutting concerns) when the user opts in. Fans out parallel subagents across local knowledge, library briefs (sibling-skill), Confluence, JIRA (gated on ticket-tracker detection), recent PRs, AWS docs, and Microsoft Learn; enforces line budgets in-prompt; writes a citation-rich research digest into the workspace dossier (a Research tab). Default is interactive — asks which sources to query before fan-out. Skip only on explicit opt-out ("skip research", "just plan it") or trivial requests.
 ---
 
 # Pre-Task Research
@@ -18,7 +18,7 @@ Auto-trigger:
 Skip:
 - Trivial requests (one-line edits, renames, typos).
 - User opts out: "skip research", "just plan it", "no research".
-- A `research.md` already exists in the active workspace and is <24h old (cache hit). User bypasses with "fresh research", "re-run research", or caller `fresh=true`.
+- The active workspace's dossier already has a Research tab less than 24h old (cache hit). User bypasses with "fresh research", "re-run research", or caller `fresh=true`.
 - `caller=pre-task-research` — cycle guard, log error to stderr, no-op.
 
 ## Inputs (caller-supplied or inferred)
@@ -37,15 +37,28 @@ Skip:
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored).
 
 Output:
-- Workspace mode: `.claude-plans/<active>/research.md`.
-- Pre-workspace mode (blueprint Phase 1 called us before creating a workspace): `./.claude-results/<YYYY-MM-DD-HHMMSS>/pre-task-research/research.md`. Blueprint moves it into the workspace once created.
+- **Workspace mode:** a Research tab in `<workspace>/dossier.json` — `extras[research]` — so it sits beside the brief and spec in the viewer. One `note` block per source section of `references/research-template.md`, in template order, plus a first block `research-run`:
+
+  ```bash
+  D set F 'extras[research]' @<workspace>/draft-research.json
+  ```
+  ```json
+  { "title": "Research", "blocks": [
+    { "id": "research-run", "type": "note", "title": "Run", "body": "Topic: <topic>\nRun at: <YYYY-MM-DDTHH:MM:SSZ>\nSources queried: <names>\nMode: <interactive|auto>" },
+    { "id": "research-local", "type": "note", "title": "Local knowledge", "body": "- <record>\n- <record>" },
+    { "id": "research-confluence", "type": "note", "title": "Confluence", "body": "- [<title>](<url>): <takeaway>" }
+  ] }
+  ```
+
+  `D` is `node <workspace>/.dossier/dossier.mjs`, `F` is `<workspace>/dossier.json`. Records keep the template's format, one `- ` line each, so the body renders as a list; an empty section's body is `none found`. Links are `[label](https://…)`. The line budgets apply unchanged. Blueprint copies the facts that constrain the work into `brief.known`; this skill does not write the brief.
+- **Ad-hoc mode (no workspace):** `./.claude-results/<YYYY-MM-DD-HHMMSS>/pre-task-research/research.md`, per the template.
 
 When writing to the ad-hoc root, append `.claude-results/` to `.gitignore` if not present (idempotent, same pattern as siblings).
 
@@ -62,12 +75,10 @@ In order:
 3. **Cache guard:**
 
    ```bash
-   test -f .claude-plans/<active>/research.md && \
-     test $(($(date +%s) - $(stat -f %m .claude-plans/<active>/research.md 2>/dev/null \
-            || stat -c %Y .claude-plans/<active>/research.md))) -lt 86400
+   D get F 'extras[research].blocks[research-run].body'   # exits non-zero when there is no Research tab
    ```
 
-   Hit → reuse existing file. `fresh=true` or phrases "fresh research" / "re-run research" bypass. Cache key is workspace + file existence + age. No topic hashing.
+   Hit when it exists and its `Run at:` is less than 24h ago → reuse it. `fresh=true` or phrases "fresh research" / "re-run research" bypass. Cache key is workspace + tab existence + age. No topic hashing.
 
 ### 2. Interactive question wave (DEFAULT)
 
@@ -77,7 +88,7 @@ Interactive is the default mode. Auto mode is explicit opt-in. Fire ONE wave via
 2. **Topic focus** — free-form. Skip if the request is already narrow.
 3. **JIRA scope** (only if JIRA-gated on AND JIRA selected) — "Current branch ticket + linked issues" / "Whole project".
 
-In auto mode, skip the wave and log to `.claude-plans/<active>/open-questions.md`:
+In auto mode, skip the wave and record a pending `auto` decision in the workspace dossier (`<workspace>/.dossier/GUIDE.md` § Decisions; ad-hoc: append to `open-questions.md` beside the output) carrying:
 
 ```markdown
 ## <date> — pre-task-research — source selection
@@ -93,7 +104,7 @@ In auto mode, skip the wave and log to `.claude-plans/<active>/open-questions.md
 
 Two failure modes per external source:
 
-- **Tool not in tool list** → silent skip. Section omitted; one-line log in auto-mode `open-questions.md`.
+- **Tool not in tool list** → silent skip. Section omitted; one line in the auto-mode decision.
 - **Auth error / 401** → surface actionable message to user, skip source for this run:
 
   > Atlassian: authenticate via `mcp__claude_ai_Atlassian__authenticate`, then re-run with `fresh=true`.
@@ -116,7 +127,7 @@ Update each as its subagent completes: `✓ <N> records` / `✓ none` / `[trunca
 
 ### 5. Local knowledge FIRST (synchronous)
 
-Invoke `knowledge-capture` with `caller=pre-task-research`, requesting `read_entries(kind="all", limit=20)`. Render the returned digest verbatim as section #1 of `research.md`.
+Invoke `knowledge-capture` with `caller=pre-task-research`, requesting `read_entries(kind="all", limit=20)`. Render the returned digest verbatim as section #1 of the research output.
 
 **Critical:** local knowledge is ALWAYS section #1 but NEVER causes early exit. Even on direct-match, external sources still run. The "this answers it" check is a vibes-check the LLM will overuse; one fan-out is cheaper than missing context downstream.
 
@@ -145,7 +156,7 @@ Each returns a markdown digest (see `tech-brief/references/api-contract.md` Inte
 
 **NEVER dropped on budget overflow.** Tech briefs share the same "never-drop" pinning as local knowledge. If both sections together exceed the 250-line total, emit them both and append the budget-warning footer — do NOT truncate either.
 
-Render the collected digests verbatim as section #2 of `research.md` (`## Tech briefs (from ~/.claude/data/tech-briefs/)`). Empty result (no matching briefs found): render `_none found_`.
+Render the collected digests verbatim as section #2 of the research output (`## Tech briefs (from ~/.claude/data/tech-briefs/)`). Empty result (no matching briefs found): render `_none found_`.
 
 ### 6. External sources IN PARALLEL
 
@@ -180,8 +191,8 @@ See `references/budget-policy.md` for the full priority table and drop rules.
 
 ### 9. Surface and log
 
-- Print: `research.md — <N> records across <M> sources — <path>`.
-- Auto mode: append source-choice rationale and `none`/`[truncated]`/`dropped` events to `open-questions.md`; surface "logged <K> deferred items in open-questions.md".
+- Print: `research — <N> records across <M> sources — <dossier path, Research tab>`.
+- Auto mode: put the source-choice rationale and `none`/`[truncated]`/`dropped` events in that one `auto` decision; surface "recorded the research choices as a decision for review".
 - Interactive mode: surface artifact path only; next gate (blueprint Phase 1) owns user interaction.
 
 ## Source-priority order
@@ -243,11 +254,9 @@ Git is always available in a git repo. This path never silent-skips except outsi
 
 Cache hit when:
 
-```bash
-test -f .claude-plans/<active>/research.md && file is <24h old
-```
+The workspace dossier has a Research tab whose `research-run` block says it ran less than 24h ago (ad-hoc runs never hit).
 
-Cache is implicit (workspace + file existence + age). No topic-hash — same-topic rephrasings hit, cross-workspace runs miss. Bypass via `fresh=true` or natural phrases ("fresh research", "re-run research", "ignore the cache").
+Cache is implicit (workspace + tab existence + age). No topic-hash — same-topic rephrasings hit, cross-workspace runs miss. Bypass via `fresh=true` or natural phrases ("fresh research", "re-run research", "ignore the cache").
 
 ## Caller-supplied parameters
 
@@ -275,7 +284,7 @@ budget:
 | | tech-brief (read_only — Priority 2, NEVER dropped) | | |
 
 - **Reads:** `knowledge-capture`'s `.claude-knowledge/` via its read API (with `caller=pre-task-research`); `tech-brief` via sibling-skill invocation with `intent=read_only, caller=pre-task-research`; active workspace for cache check; git state for JIRA ticket-tracker detection and commit fallback; MCP tool list for source availability.
-- **Writes:** `.claude-plans/<active>/research.md` (or ad-hoc root in pre-workspace mode); appends to `open-questions.md` in auto mode; idempotent `.gitignore` append for `.claude-results/` when ad-hoc.
+- **Writes:** `extras[research]` in the workspace dossier (or `research.md` under the ad-hoc root); one `auto` decision in auto mode; idempotent `.gitignore` append for `.claude-results/` when ad-hoc.
 - **Never reads:** the contents of pages returned by subagents. The parent only sees structured records.
 
 If a sibling isn't installed, mention once and degrade gracefully — never block.
@@ -290,11 +299,11 @@ If a sibling isn't installed, mention once and degrade gracefully — never bloc
 - **Early-exit on local-knowledge match** — local is section #1, but external sources still run.
 - **Silent-skip on Atlassian auth error** — surface the actionable authenticate message.
 - **Mid-line truncation** — whole-record drops only; truncation breaks URLs.
-- **Topic-hashing the cache** — workspace + file existence + age is the cache key, nothing else.
+- **Topic-hashing the cache** — workspace + tab existence + age is the cache key, nothing else.
 - **Running JIRA with no tracker signal** — JIRA stays gated on ticket-tracker detection; the Atlassian MCP being connected is not a signal.
 
 ## Open questions
 
 - Whether commit-fallback should bound by `--since=6.months` (currently unbounded; per-source cap is the limit).
 - Whether AWS-docs and MS-Learn subagents should promote to opus for high-stakes paths (auth, payment, infra). Currently sonnet for all source subagents.
-- Whether additional MCP-backed sources (cloud marketplace, observability, internal API frameworks) should be first-class sources. Currently out of scope; surface in `open-questions.md` if the user installs them.
+- Whether additional MCP-backed sources (cloud marketplace, observability, internal API frameworks) should be first-class sources. Currently out of scope; surface it to the user if they install them.

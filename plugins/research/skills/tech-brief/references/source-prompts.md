@@ -148,7 +148,7 @@ Always run. NEVER dropped on overflow. Invoke `knowledge-capture` with `caller=t
 
 **No subagent — this is a direct read API call.** The parent skill folds matching entries into the Gotchas and "Specifics worth remembering" sections as candidate bullets (subject to user review in interactive mode).
 
-If knowledge-capture is not installed (sibling-installed check fails): skip this source, log to `open-questions.md` ("knowledge-capture sibling not installed; tech-tagged gotchas not pulled"). Do NOT block.
+If knowledge-capture is not installed (sibling-installed check fails): skip this source, log the deferral ("knowledge-capture sibling not installed; tech-tagged gotchas not pulled"). Do NOT block.
 
 ### 5. AWS docs MCP (ecosystem=aws OR ecosystem=aws-service)
 
@@ -274,4 +274,4 @@ The parent NEVER re-summarizes a subagent's output. "Let me synthesize what I fo
 | Atlassian | silent skip | surface | skip section | n/a |
 | Internal-package-search MCP | silent skip | surface | skip section | n/a |
 
-"Refuse the brief" means surface to the user (interactive mode) or `open-questions.md` (auto mode) with the message: `"insufficient sources for an honest brief; install the library locally and provide a manual TL;DR via interactive prompt"`. The skill does NOT produce a hallucinated brief from training data.
+"Refuse the brief" means surface to the user (interactive mode) or the auto-mode deferral log with the message: `"insufficient sources for an honest brief; install the library locally and provide a manual TL;DR via interactive prompt"`. The skill does NOT produce a hallucinated brief from training data.

@@ -44,7 +44,7 @@ A check name doesn't classify itself — the log does. `gh run view <run-id> --l
 
 Verdicts: real failure / flaky-or-infra / coverage-or-quality-gate / external blocker / cancelled (stale if superseded, else flaky) / stale. Each gets a confidence tag. The load-bearing judgment is real-vs-flaky, and the bias is deliberately **toward "real."** A confident "flaky" that's actually an intermittent bug masks a defect — the worst outcome. So when a test failure could be either, it's graded `real failure, low confidence`, which flags it for explicit review rather than silently re-running. Re-running is the last resort, not the reflex.
 
-Workspace context (the current highest-N `plan.v*.md`/`spec.v*.md`) helps judge whether a failing test covers in-scope behavior. Same active-workspace resolution as the sibling skills; ad-hoc mode lowers confidence a notch.
+Workspace context (the dossier's `plan.latest` / `spec.latest`) helps judge whether a failing test covers in-scope behavior. Same active-workspace resolution as the sibling skills; ad-hoc mode lowers confidence a notch.
 
 ## E. Approval gate
 

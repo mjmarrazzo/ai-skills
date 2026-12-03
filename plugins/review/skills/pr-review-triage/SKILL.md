@@ -77,11 +77,11 @@ Comments with `position: null` (REST) or `isOutdated: true` (GraphQL) are stale 
 Apply the canonical active-workspace resolution algorithm:
 
 1. If `WORKSPACE_PATH` passed as a context parameter, use it.
-2. Enumerate `.claude-plans/*/`, filter to dirs containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`; "the plan"/"the spec" below means the highest-N version).
-3. One match → use. Multiple → prefer slug containing the current branch's ticket key; tiebreak by mtime of the newest `plan.v*.md`.
+2. Enumerate `.claude-plans/*/`, filter to dirs containing a `dossier.json` ("the plan"/"the spec" below are its `plan.latest` / `spec.latest`).
+3. One match → use. Multiple → prefer slug containing the current branch's ticket key; tiebreak by mtime of `dossier.json`.
 4. Zero matches → ad-hoc mode.
 
-When workspace present, load (each optional, degrade on absence): `handoff.md`, the current spec (`spec.v*.md`, highest N), the current plan (`plan.v*.md`, highest N), `decisions.md`.
+When workspace present, load from the dossier (each optional, degrade on absence) with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>`: `brief`, `spec.latest`, `plan.latest`, `decisions`, and `execution.deviations` — a reviewer flagging something the deviation log already explains gets that explanation.
 
 In ad-hoc mode, surface this in the table header:
 
@@ -98,7 +98,7 @@ Summary of verdicts:
 | Verdict | When |
 |---|---|
 | **fix** | Real, mechanical issue in the diff. Patch ≤ ~30 lines. |
-| **won't-fix: rejected by decisions** | Approach already rejected in `decisions.md`. Cite the title. |
+| **won't-fix: rejected by decisions** | Approach already rejected in the dossier's `decisions` (an `alternatives` entry). Cite the title. |
 | **won't-fix: false positive** | Comment misreads the code. Name what it got wrong. |
 | **won't-fix: style-only** | Pure style preference; no enforced rule. |
 | **won't-fix: out of scope** | Requests work beyond the PR's scope. |
@@ -127,7 +127,7 @@ Per won't-fix verdict (this exact text is what gets posted as the thread reply):
 ```
 [won't fix: <category>] <file>:<line> by <author> — <one-line summary of comment>
   Why: <one-line rationale, neutral and factual>
-  Reference: <decisions.md entry title | spec.md section | none — false positive>
+  Reference: <decision title | spec block title | deviation | none — false positive>
 ```
 
 Tone: professional, not defensive, not apologetic. No emoji. No "Thanks for the suggestion!". The reply has to read well to a human reviewer who may push back on it.
@@ -188,9 +188,9 @@ test -f .claude-plans/<active>/.pipeline.json && \
 
 Under a grant:
 - Auto-apply **only `fix` verdicts with high confidence**; commit and reply with the fix SHA; resolve bot threads per the resolve policy.
-- `won't-fix`, `answer`, and low/medium-confidence verdicts are **not** auto-actioned — log them to the workspace `open-questions.md` and leave the threads open.
+- `won't-fix`, `answer`, and low/medium-confidence verdicts are **not** auto-actioned — record each as a pending `auto` decision in the workspace's `dossier.json` (`<workspace>/.dossier/GUIDE.md` § Decisions) and leave the threads open.
 - Never resolve human threads and never post `answer` replies to humans in auto mode.
-- Log every auto decision to `open-questions.md`.
+- Record every auto-applied fix the same way (`phase: execution`, the thread URL in `why`).
 
 Safety gates (dirty tree, push rejection, unappliable fixes) still block in auto mode — auto waives permission prompts, never protection.
 
@@ -262,7 +262,7 @@ If verify wasn't run, swap that last line for `Verify: not run (verify-before-do
 
 - **Called by:** the user directly; `finish-branch` automatically during its watch-and-promote phase when a draft PR has unresolved review comments (passing `caller=finish-branch` + `PR_NUMBER`). When invoked this way, run normally — the approval gate still applies (finish-branch auto-*enters* triage but never bypasses the gate). Do not call finish-branch back; it drives the loop via its own wake-ups.
 - **Calls:** `verify-before-done` (after fixes) with `caller=pr-review-triage`; `debug-loop` (on verify failure) with `caller=pr-review-triage` + failure bundle. `blueprint` is **never auto-invoked** — escalations are text recommendations only.
-- **Reads:** `handoff.md`, current `spec.v*.md`, current `plan.v*.md`, `decisions.md` (all optional); PR diff + thread state via `gh`.
+- **Reads:** the workspace dossier (`brief`, `spec.latest`, `plan.latest`, `decisions`, `execution.deviations`; optional); PR diff + thread state via `gh`.
 - **Writes:** code edits (per approved fix); git commit(s); GitHub replies + thread resolves via `gh api`.
 - **Caller flag:** pass `caller=pr-review-triage` to all sibling invocations (cycle-prevention convention).
 - **Sibling absent:** verify-before-done → commit without verify, note in summary. debug-loop → surface failure and stop. blueprint → escalations still emitted as text.

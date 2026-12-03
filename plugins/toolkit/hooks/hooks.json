@@ -1,0 +1,13 @@
+{
+  "description": "Validate a dossier.json whenever a tool writes one.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dossier/hook.mjs\"", "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}

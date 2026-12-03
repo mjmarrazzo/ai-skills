@@ -245,7 +245,7 @@ A wrapper service that "just delegates to the domain function but also logs / me
 
 ## How to use this reference
 
-When the `fdm` skill is running Phase 4 (anti-pattern scan), open this file alongside the diff. Walk through the 8 canonical patterns first, then the 8 LLM-specific drift modes. Each has a one-line "wrong" example and a "look for" cue — use those as the actual scan items. Log findings to the active workspace's `decisions.md` if a blueprint workspace is active.
+When the `fdm` skill is running Phase 4 (anti-pattern scan), open this file alongside the diff. Walk through the 8 canonical patterns first, then the 8 LLM-specific drift modes. Each has a one-line "wrong" example and a "look for" cue — use those as the actual scan items. Add findings to the active workspace's dossier as decisions if a blueprint workspace is active.
 
 Triage findings at the end:
 - **Trivial fixes:** apply in the same task that introduced the drift.

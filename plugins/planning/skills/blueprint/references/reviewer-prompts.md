@@ -2,11 +2,11 @@
 
 Blueprint reviews at up to **three points**, and each review has a deliberately different lens:
 
-| Gate | Document | Lens |
+| Gate | Section | Lens |
 |---|---|---|
-| Phase 1c (after the foundation draft) | `foundation.v<N>.md` | **Does the model match what the code and domain guarantee?** Invariants, constraints, access patterns, contract consistency. Opus, independent of the drafter. |
-| Phase 3 (before the spec gate) | `spec.v<N>.md` | **Is this the right shape?** Architecture, blast radius, alternatives, failure-mode coverage. |
-| Phase 5b (before the plan gate) | `plan.v<N>.md` | **Does this shape get built correctly and completely?** Spec coverage, name consistency, missing traps, missed deletions, gate honesty. |
+| Phase 1c (after the foundation draft) | `foundation` | **Does the model match what the code and domain guarantee?** Invariants, constraints, access patterns, contract consistency. Opus, independent of the drafter. |
+| Phase 3 (before the spec gate) | `spec` | **Is this the right shape?** Architecture, blast radius, alternatives, failure-mode coverage. |
+| Phase 5b (before the plan gate) | `plan` | **Does this shape get built correctly and completely?** Spec coverage, name consistency, missing traps, missed deletions, gate honesty. |
 
 **Default is one `sonnet` subagent per spec and plan gate.** The foundation review is the exception: it runs on `opus`, because a wrong model is the most expensive mistake in the run and the review has to out-think the drafter rather than check it for consistency. Two gates × one reviewer covers architecture *and* mechanism, which beats two reviewers double-covering architecture at one gate for roughly the same spend.
 
@@ -14,33 +14,33 @@ Cross-family reviewers (codex, LM Studio) are an **opt-in escalation** for genui
 
 Every reviewer receives:
 
-- The full text of the document under review.
-- The full text of `spec.v<N>.md` when reviewing a plan (the plan is judged against it).
-- A pointer to the workspace root and the repo root, so they can read source files to verify claims.
+- The command that prints the section under review. Every section lives in `<workspace>/dossier.json`; a reviewer reads its part with `get` and never loads the whole file. In the prompts below, `DOSSIER` stands for `node <workspace>/.dossier/dossier.mjs`, `get <workspace>/dossier.json`, written out in full with real paths.
+- The command for the spec when reviewing a plan (the plan is judged against it).
+- The repo root, so they can read source files to verify claims.
 - The reviewer-specific prompt below.
 
-Reviewers never see each other's feedback. The orchestrator (opus) reconciles.
+Reviewers are read-only: they never write to the dossier, and they never see each other's feedback. The orchestrator (opus) reconciles.
 
-Do **not** hand a reviewer `handoff.md` at the plan gate. By then the spec carries the constraints; the handoff adds tokens and a second, possibly stale, copy of the contract.
+Do **not** point a reviewer at `brief` at the plan gate. By then the spec carries the constraints; the brief adds tokens and a second copy of the contract.
 
 ## Provenance stamp (mandatory)
 
-Every reviewed document carries a one-line stamp in its review section, so a reader can tell months later what actually looked at it. Never omit it, and never imply a reviewer ran when it didn't:
+Every reviewed revision carries a one-line stamp in its `review` field, so a reader can tell months later what actually looked at it. Never omit it, and never imply a reviewer ran when it didn't:
 
 ```
-**Reviewers:** sonnet ✓ · codex not requested
-**Reviewers:** sonnet ✓ · codex ✓ (escalated: irreversible migration)
-**Reviewers:** sonnet ✓ · codex skipped (usage gate) · LM Studio unreachable — single-reviewer round
-**Reviewers:** none — sonnet subagent failed twice; document is UNREVIEWED
+sonnet ✓ · codex not requested. 2 findings, both fixed.
+sonnet ✓ · codex ✓ (escalated: irreversible migration). 4 findings fixed, 1 declined (see d-keep-single-table).
+sonnet ✓ · codex skipped (usage gate) · LM Studio unreachable. Single-reviewer round, no findings.
+none: sonnet subagent failed twice. UNREVIEWED.
 ```
 
-The last form must also be stated out loud at the gate. An unreviewed document is the human's call to accept, not the orchestrator's to hide.
+The last form must also be stated out loud at the gate. After the stamp, one short clause says what review changed; anything worth more than a clause is a decision. An unreviewed revision is the human's call to accept, not the orchestrator's to hide.
 
 ## Reviewer prompt — foundation review (opus subagent, independent)
 
 Dispatch via `Agent`, `subagent_type: general-purpose`, `model: opus`, at Phase 1c. Its lens: **does this model match what the code and the domain actually guarantee?**
 
-Independence is the point. Give the reviewer the foundation document, `handoff.md`'s Goal and Constraints, and the repo. Do **not** give it the drafter's fixed-shape report, `decisions.md`, or any brief wording about size or proportion. A reviewer that has read the drafter's reasoning tends to confirm it, and a reviewer told the work is "just a spike" tends to wave through the same shortcuts.
+Independence is the point. Give the reviewer the foundation, the brief's goal and constraints, and the repo. Do **not** give it the drafter's fixed-shape report, the `decisions` list, or any wording about size or proportion. A reviewer that has read the drafter's reasoning tends to confirm it, and a reviewer told the work is "just a spike" tends to wave through the same shortcuts.
 
 ```
 You are reviewing the foundation of an engineering change: its data model and/or
@@ -48,11 +48,14 @@ external contracts. You did not write it and have not seen its author's reasonin
 Your job is to find where it is wrong about what the domain guarantees.
 
 Inputs:
-- Foundation: <path to foundation.v<N>.md>
-- Goal and constraints: <path to handoff.md> (read its Goal and Constraints sections)
+- Foundation: run `DOSSIER foundation.latest` (JSON: a list of blocks; `entity` blocks carry
+  fields and invariants, `table` blocks carry relationships, access patterns and operations)
+- Goal and constraints: run `DOSSIER brief.what` and `DOSSIER brief.constraints`
 - Repo root: <path>
 
-Work in this order. Do not read the foundation's invariants section until step 2.
+Read nothing else from the dossier, and do not write to it.
+
+Work in this order. Do not read the foundation until step 2.
 
 1. Derive the invariants yourself, from the code. Read the validation functions,
    constructors, defaulting logic, the callers of every repository or client method,
@@ -95,7 +98,7 @@ the human verbatim.
 If the foundation is right, say so plainly. Do not manufacture findings.
 ```
 
-Reconcile as for the spec (see Reconciliation below): apply valid findings to `foundation.v<N>.md` in place, write the provenance stamp, and log disagreements in `decisions.md`. The verdict line goes into the document's at-a-glance `**Review:**` line **as the reviewer wrote it**, with "→ fixed" appended to each finding that was applied. An `UNSOUND` verdict that reconciliation did not fully resolve goes into `EYES-ON`.
+Reconcile as for the spec (see Reconciliation below): apply valid findings to the current foundation revision in place, and record disagreements as decisions. The verdict line goes into the revision's `review` field after the provenance stamp, **as the reviewer wrote it**, with "→ fixed" appended once its findings are applied. An `UNSOUND` verdict that reconciliation did not fully resolve goes into `EYES-ON`.
 
 ## Reviewer prompt — spec review (sonnet subagent)
 
@@ -106,11 +109,16 @@ You are reviewing an engineering spec for accuracy, completeness, and architectu
 You are NOT writing code, not implementing, not drafting an alternate spec. You are reviewing.
 
 Inputs:
-- Spec: <path to spec.v<N>.md>
-- Handoff (context, constraints): <path to handoff.md>
+- Spec: run `DOSSIER spec.latest` (JSON: `change` blocks are what is added, modified or
+  removed; `behavior` blocks are when/then cases)
+- Decisions behind it: run `DOSSIER decisions`
+- Foundation, if the spec refers to its blocks: run `DOSSIER foundation.latest`
+- Context and constraints: run `DOSSIER brief`
 - Repo root: <path>
 
-Read the spec, then the handoff for context, then whatever source files the spec references
+Do not write to the dossier. Cite blocks by their `id`.
+
+Read the spec, then the brief for context, then whatever source files the spec references
 that you need to verify claims about existing code. Do NOT explore the whole repo — stay
 focused on what the spec actually touches.
 
@@ -148,16 +156,18 @@ this plan, executed literally by a competent but codebase-ignorant model, produc
 change the spec describes.
 
 Inputs:
-- Plan: <path to plan.v<N>.md>
-- Spec (the approved contract): <path to spec.v<N>.md>
-- Foundation (data model / contracts, if present): <path to foundation.v<N>.md>
+- Plan: run `DOSSIER plan.latest` (JSON: a list of `task` blocks, in execution order)
+- Spec (the approved contract): run `DOSSIER spec.latest`
+- Foundation (data model / contracts, if present): run `DOSSIER foundation.latest`
 - Repo root: <path>
 
+Do not write to the dossier. Cite tasks and blocks by their `id`.
+
 The plan deliberately does NOT contain finished code — it carries intent, contracts,
-traps to avoid, and verification commands. Do not flag the absence of pasted
+traps to avoid (`preserve`), and verification commands. Do not flag the absence of pasted
 implementations or pasted test bodies; that is the format working as intended. Do flag the
 inverse: any code block that carries comment text an executor would paste into the repo —
-that rationale belongs in the plan's prose, not in the diff.
+that rationale belongs in the task's `intent`, not in the diff.
 
 Read the plan, then the spec, then the source files the plan says it modifies. Verify that
 the paths and line ranges actually exist and contain what the plan claims.
@@ -165,11 +175,10 @@ the paths and line ranges actually exist and contain what the plan claims.
 Report under 700 words, in this structure:
 
 ## Coverage gaps
-Spec sections with no task implementing them, or tasks that only partially deliver one.
-Cite the spec section and say which task should own it. If a foundation.v<N>.md exists
-in the workspace, also check that every table, constraint, index, endpoint and event it
-defines has a task, and that schema and migration tasks come before the code that
-depends on them.
+Spec blocks no task lists in `implements`, or tasks that only partially deliver one.
+Cite the block id and say which task should own it. If a foundation exists, also check
+that every table, constraint, index, endpoint and event it defines has a task, and that
+schema and migration tasks come before the code that depends on them.
 
 ## Executability failures
 Places a literal executor would get stuck, guess, or do the wrong thing: a Contract naming
@@ -184,16 +193,16 @@ file:line for the code at risk.
 
 ## Missed deletions and side effects
 Code the change orphans (now-unused modules, dead imports, stale config, obsolete tests)
-that the file map doesn't list. Also: callers of a changed signature that no task updates.
+that no task's `files` lists with `op: delete`. Also: callers of a changed signature that no task updates.
 
 ## Tag and gate honesty
-Any task tagged `auto` that actually touches a live system, costs money, mutates shared
-state, or needs human judgment. Any task whose kind tag implies verification the task
-doesn't do. Whether the stated autonomy frontier is really the first non-auto task.
+Any task with gate `auto` that actually touches a live system, costs money, mutates shared
+state, or needs human judgment. Any task whose `kind` implies verification the task
+doesn't do. Whether the first non-auto task is really the first that needs a human.
 
 ## Test adequacy
 Named test cases that wouldn't actually catch the failure they imply, cases the spec's
-Behavior section describes that no test covers, and mock seams chosen so shallow the test
+`behavior` blocks describe that no test covers, and mock seams chosen so shallow the test
 asserts nothing real.
 
 If the plan is solid, say so plainly. Don't manufacture concerns to look thorough.
@@ -201,9 +210,9 @@ If the plan is solid, say so plainly. Don't manufacture concerns to look thoroug
 
 ## Escalation reviewers (opt-in)
 
-Add a second, cross-family reviewer when the work is genuinely high-stakes. The point isn't "two opinions beat one" — it's that **independent failure modes beat redundant ones**. Agreement between families is a strong signal; disagreement is where the interesting reconciliation happens, and it goes in `decisions.md`.
+Add a second, cross-family reviewer when the work is genuinely high-stakes. The point isn't "two opinions beat one" — it's that **independent failure modes beat redundant ones**. Agreement between families is a strong signal; disagreement is where the interesting reconciliation happens, and it is recorded as a decision.
 
-Either escalation reviewer can target the spec or the plan; swap the document paths and use the matching lens from the prompts above.
+Either escalation reviewer can target the spec or the plan; swap the section and use the matching lens from the prompts above.
 
 ### Codex MCP
 
@@ -218,12 +227,13 @@ sandbox: "read-only"
 prompt: <prompt below>
 ```
 
-```
-Review the engineering document at <path>.
+Codex cannot run the dossier tool. Export what it needs first — `DOSSIER spec.latest > <workspace>/review-spec.json` (and the plan or foundation the same way) — pass those paths, and delete the files after the review.
 
-The approved spec it must satisfy is at <path to spec.v<N>.md>. The change targets a
-codebase rooted at <repo root>. You may read any files the document references; do not
-explore the whole repo.
+```
+Review the engineering document at <path>. It is JSON: a list of blocks.
+
+The approved spec it must satisfy is at <path>. The change targets a codebase rooted at
+<repo root>. You may read any files the document references; do not explore the whole repo.
 
 Find specific, actionable problems. Not style commentary, not "consider also X"
 speculation. For each concern:
@@ -262,7 +272,7 @@ reasoning: "high"
 prompt: <prompt below>
 ```
 
-`mcp__llm-studio__ask` has **no filesystem access** — it sees only the prompt string. Read the document, the spec, and any needed source excerpts yourself and inline them, clearly delimited.
+`mcp__llm-studio__ask` has **no filesystem access** — it sees only the prompt string. Print the section under review and the spec with `DOSSIER <section>.latest`, read any needed source excerpts yourself, and inline them, clearly delimited.
 
 ```
 Review this engineering document for a codebase change. You cannot read any files beyond
@@ -287,10 +297,10 @@ Cover, in this order:
 Cap output at 500 words. If the document is solid, say so — don't pad.
 
 --- APPROVED SPEC (the contract) ---
-<full contents of spec.v<N>.md>
+<output of `DOSSIER spec.latest`>
 
 --- DOCUMENT UNDER REVIEW ---
-<full contents of the document>
+<output of `DOSSIER <section>.latest`>
 
 --- RELEVANT EXISTING CODE ---
 <inlined excerpts, file:line headers, only what's needed>
@@ -298,14 +308,14 @@ Cap output at 500 words. If the document is solid, say so — don't pad.
 
 ## Reconciliation (orchestrator's job, opus session)
 
-Same procedure at both gates:
+Same procedure at every gate:
 
 1. **Union the concerns.** Anything either reviewer raised is on the table.
-2. **Dedupe.** Agreement between reviewers is high-confidence; note it in `decisions.md`.
-3. **Filter against constraints.** Drop anything contradicting a user-stated constraint in `handoff.md` and note why in `decisions.md`.
+2. **Dedupe.** Agreement between reviewers is high-confidence; note it in the `review` line.
+3. **Filter against constraints.** Drop anything contradicting a user-stated constraint in `brief.constraints`; when the dropped finding was substantive, record why as a decision.
 4. **At the plan gate, filter against the approved spec.** A plan reviewer arguing for a different architecture is out of bounds — that gate closed. If the argument is strong enough to matter, surface it to the human as a *spec* concern rather than silently reworking the plan around it.
-5. **Apply changes directly to the current document.** Don't ask the user to mediate reviewer feedback; that's the orchestrator's job. Reconciliation does not bump the version number — it's part of producing the current version.
-6. **Write the provenance stamp** and append the substantive-changes bullet list.
-7. **Log every non-obvious resolution in `decisions.md`**, especially reviewer disagreements.
+5. **Apply changes directly to the current revision**, with `set` / `merge` on the affected blocks. Don't ask the user to mediate reviewer feedback; that's the orchestrator's job. Reconciliation does not open a new revision — it's part of producing the current one. Block ids stay as they are.
+6. **Write the provenance stamp** into the revision's `review` field.
+7. **Record every non-obvious resolution as an `architectural` decision**, especially reviewer disagreements, with `relates` naming the blocks it touched.
 
-The user reviews the post-reconciliation document, not raw reviewer output. They're the gatekeeper, not the referee.
+The user reviews the post-reconciliation dossier, not raw reviewer output. They're the gatekeeper, not the referee.

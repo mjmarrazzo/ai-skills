@@ -5,7 +5,7 @@ description: Use this skill whenever the user says "make the PR", "open a pull r
 
 # finish-branch
 
-Turn a green branch into a PR, then shepherd it to genuinely review-ready — title generated from spec/handoff, body drawn from the blueprint workspace, state verified clean, ticket linked. The PR opens as a **draft**, finish-branch watches CI checks and automated reviewers settle, routes anything red to the right fixer, and only promotes the PR to ready-for-review (and pings human reviewers) once it's actually clean — without the user typing a line of the PR description or babysitting the checks tab.
+Turn a green branch into a PR, then shepherd it to genuinely review-ready — title and body drawn from the workspace dossier, state verified clean, ticket linked. The PR opens as a **draft**, finish-branch watches CI checks and automated reviewers settle, routes anything red to the right fixer, and only promotes the PR to ready-for-review (and pings human reviewers) once it's actually clean — without the user typing a line of the PR description or babysitting the checks tab.
 
 **Announce at start:** "Using finish-branch to open the PR as a draft — verifying clean state, drafting the body from your spec/decisions, then watching checks and bot reviews before promoting it to ready."
 
@@ -16,13 +16,13 @@ Use `TodoWrite` to track the pre-flight checks as they run, then the watch-and-p
 ## Active-workspace resolution
 
 1. If `WORKSPACE_PATH` is passed as a context parameter, use it — no discovery.
-2. Enumerate `.claude-plans/*/` in repo root (or cwd), filter to dirs containing `plan.v*.md` or `spec.v*.md`. Blueprint writes **only versioned** files (`plan.v<N>.md`, `spec.v<N>.md`) — never a bare `plan.md`/`spec.md`. The **current** plan/spec is the highest N (`ls plan.v*.md | sort -V | tail -1`).
-3. If one match, use it. If multiple, prefer the slug containing the current branch's ticket key; break ties by mtime of the current (highest-N) plan file.
+2. Enumerate `.claude-plans/*/` in repo root (or cwd), filter to dirs containing a `dossier.json`. Everything below reads it with `D get F <path>`, where `D` is `node <workspace>/.dossier/dossier.mjs` and `F` is `<workspace>/dossier.json`; "the spec" and "the plan" are `spec.latest` and `plan.latest`. Start with `D status F`.
+3. If one match, use it. If multiple, prefer the slug containing the current branch's ticket key; break ties by mtime of `dossier.json`.
 4. If zero matches: ad-hoc mode — generate PR body from git log alone, note "_No blueprint workspace found — summary generated from commits._"
 
 ## Autonomy is granted, never inferred
 
-finish-branch runs **interactive** by default: it confirms the generated PR title before `gh pr create`, runs the knowledge-capture reflection prompt, and surfaces choices to the user. It switches to **auto** (skip those prompts, log to `open-questions.md` instead) ONLY when one of these is literally true *at this moment*. Check them; do not recall them:
+finish-branch runs **interactive** by default: it confirms the generated PR title before `gh pr create`, runs the knowledge-capture reflection prompt, and surfaces choices to the user. It switches to **auto** (skip those prompts, record the call as a pending `auto` decision in the dossier instead) ONLY when one of these is literally true *at this moment*. Check them; do not recall them:
 
 1. **The user said so this turn** — "go full auto", "skip the gates", "don't ask, just ship it", or a literal `mode=auto`.
 2. **The invocation prompt says so** — a calling skill spawned this run with `mode=auto`.
@@ -36,7 +36,7 @@ test -f .claude-plans/<active>/.pipeline.json && \
 
 If none hold, you are **interactive** — a memory or the user's mood is not a grant.
 
-**Auto never waives a safety gate.** The pre-flight gates below (dirty tree, verify.json freshness, PR-from-main hard block) block in *both* modes — auto means "don't stop to ask permission for the things you'd otherwise ask about", not "skip the checks that protect the branch". The one human-in-the-loop checkpoint that auto *does* skip is the PR-title confirmation; under a grant, use the generated title and note it in `open-questions.md`.
+**Auto never waives a safety gate.** The pre-flight gates below (dirty tree, verify.json freshness, PR-from-main hard block) block in *both* modes — auto means "don't stop to ask permission for the things you'd otherwise ask about", not "skip the checks that protect the branch". The one human-in-the-loop checkpoint that auto *does* skip is the PR-title confirmation; under a grant, use the generated title and record it as a pending `auto` decision (`phase: execution`, `reversible: easy`).
 
 **Stop point under a grant.** If `.pipeline.json` carries `"stop_at": "ready-for-review"` (the orchestrator default — `hive` writes it), finish-branch's normal terminus — promote the draft to ready and ping human reviewers — *is* the stop. Do not merge; merging is always the human's call.
 
@@ -59,11 +59,13 @@ Read `.claude-plans/<active>/verify.json` (schema owned by verify-before-done; r
 
 If user says "skip the gate" / "I've already verified this": proceed, but add a visible warning to the PR body: "_Note: verify-before-done was not run against the HEAD included in this PR._"
 
-**Also check progress.json (advisory only):** if `.claude-plans/<active>/progress.json` is present and its `status` field is not `"complete"`, warn:
+**Also check the execution record (advisory only):** if the dossier has an `execution` section with no `finished` date, or `D status F` shows tasks blocked or not done, warn:
 
-> progress.json shows status '<value>' — execute-plan may not have finished. Proceeding, but verify your diff is complete.
+> The dossier shows execution unfinished (<K> of <M> tasks done, <B> blocked). Proceeding, but verify your diff is complete.
 
-This does not block. `verify.json` is the authoritative gate; `progress.json` is advisory.
+This does not block. `verify.json` is the authoritative gate; the execution record is advisory.
+
+**Surface what is waiting for the human:** from `D status F`, the count of pending `auto` decisions and of deviations with impact `follow-up` or `spec-change`. One line, e.g. "2 decisions made for you and 1 deviation are waiting for review in the dossier — `D build F --open`." Does not block.
 
 **4. Branch pushed to remote**
 If `origin/<branch>` is missing or local HEAD is ahead: `git push -u origin <branch>`. If force-with-lease would be required, confirm first (see Force-push policy).
@@ -82,13 +84,13 @@ Do not rebase without explicit user confirmation.
 
 **6. Knowledge-capture reflection (interactive mode only)**
 
-Single batched prompt (skip entirely in auto mode — auto mode relies on debug-loop / execute-plan having queued any captures to `open-questions.md` during execution):
+Single batched prompt (skip entirely in auto mode — auto mode relies on debug-loop / execute-plan having recorded any proposed captures as pending `auto` decisions during execution):
 
 > Anything new worth remembering about this work before opening the PR? (Yes / No / Show suggestions from this session)
 
 If `knowledge-capture` is installed, invoke it with `caller=finish-branch`, `kind=pattern` or `kind=stack-note` (skill asks the user which), and the user's free-form input. If not installed, print "if `knowledge-capture` were installed I'd save that for next time" and continue. If user says No or skips: continue without writing.
 
-Note any deferred captures from `open-questions.md` and surface count: "3 deferred captures from this session — review in `.claude-plans/<active>/open-questions.md` before merging."
+Deferred captures are among the pending `auto` decisions surfaced at gate 3.
 
 ## Branch convention enforcement
 
@@ -125,9 +127,9 @@ On rename: re-run pre-flight from step 4. After push succeeds, offer to delete t
 
 ## PR title generation
 
-Source priority (everywhere below, `spec.md`/`plan.md` mean the **current** artifact — the highest-N `spec.v*.md`/`plan.v*.md` blueprint wrote):
-1. `spec.md` → `## Goal` section, first sentence
-2. `handoff.md` → `**Goal (one sentence):**` line
+Source priority:
+1. `brief.what`
+2. `meta.title`
 3. Fallback: `git log --oneline -1`
 
 Format:
@@ -140,45 +142,53 @@ Truncate to 70 characters with ellipsis if the source runs long; embed the full 
 
 ## PR body template
 
-Blueprint workspace files are gitignored and inaccessible to PR reviewers. Everything drawn from them must be embedded inline — never reference `.claude-plans/` paths in the PR body.
+The dossier is gitignored and inaccessible to PR reviewers. Everything drawn from them must be embedded inline — never reference `.claude-plans/` paths in the PR body.
 
 ### Canonical template
 
 ```markdown
 ## Summary
 
-<1-3 bullet points from spec.md Goal + handoff.md Goal. Imperative voice. What changed, not how.
-If spec goal was truncated in the title, the full sentence goes as the first bullet.>
+<1-3 bullet points from `brief.what` and the spec's `summary`. Imperative voice. What changed, not how.
+If the goal was truncated in the title, the full sentence goes as the first bullet.>
 
 ## Architecture context
 
-<1-2 sentences from spec.md Architecture section — the load-bearing design choice, not a file tour.
-Omit section entirely if spec has no Architecture section.>
+<1-2 sentences from the plan's `approach` (or the spec's `summary`) — the load-bearing design choice, not a file tour.
+Then, when the spec has `change` blocks, one line each: `<op> <title>` (add / modify / remove), ≤ 8.
+Omit section entirely if the dossier has neither.>
 
 ## Test plan
 
-<Checklist from plan.md verification steps, or tests covering the diff. ≤ 8 items.>
+<Checklist from `execution.verification` (what was actually run), else the plan tasks' `verify` commands, else tests covering the diff. ≤ 8 items.>
 - [ ] <step>
 - [ ] <step>
 
 ## Non-goals / out of scope
 
-<1-3 bullets from spec.md Non-goals, if present. Omit section if absent.>
+<1-3 bullets from `brief.outOfScope`, if present. Omit section if absent.>
 
 ## Key decisions
 
-<Top 3 entries from decisions.md, each rendered as:>
-- **<short title>** — <why in one sentence>
+<Top 3 `architectural` decisions with status `locked`, each rendered as:>
+- **<title>** — <why in one sentence>
 
-<If decisions.md has > 3 entries: "_N additional decisions logged in .claude-plans workspace._">
-<If decisions.md absent: omit section.>
+<If there are more than 3: "_N further decisions recorded during planning._">
+<If there are none: omit section.>
+
+## Differences from the plan
+
+<Every `execution.deviations` entry whose impact is `follow-up` or `spec-change`, plus any `none` entry a reviewer would trip over, each rendered as:>
+- **<actual>** (planned: <planned>) — <why>. <followUp, when present>
+
+<Omit section when there are no deviations.>
 
 <Tracker link — emit ONLY when the repo has a JIRA site configured (cloudId/site in CLAUDE.md)
 AND the branch ticket key matches a JIRA-style key. Format: `JIRA: <SITE_URL>/browse/<KEY>-XXXX`.
 Omit the line entirely otherwise.>
 ```
 
-Top-3 selection: use the three most recent entries from decisions.md.
+Top-3 selection: the last three `locked` architectural decisions in the list. `auto` decisions are not PR material unless the user accepted one that changes behaviour.
 
 Full rendered example: see `references/pr-body-examples.md`.
 
@@ -294,7 +304,7 @@ Always print the exact command and wait for confirmation:
 - **Committing dangling changes** — never stage, stash, or commit on the user's behalf; the dirty-tree gate is a hard stop.
 - **Opening a PR from main** — hard block, no confirmation path.
 - **AI-cheerleader PR bodies** — summary bullets are factual and imperative; reject text that evaluates the work ("dramatically improves").
-- **Scope-drift PRs** — if the diff touches files outside spec.md's stated scope, call it out at the confirmation checkpoint.
+- **Scope-drift PRs** — if the diff touches files outside the plan tasks' `files`, call it out at the confirmation checkpoint.
 - **Swallowing verify failures** — if the gate was skipped, keep the body warning note; never pretend the gate passed.
 - **Embedding `.claude-plans/` paths in the PR body** — gitignored and meaningless to reviewers; inline the content.
 - **Becoming a branch router** — finish-branch owns open draft → watch → dispatch → promote; no merge/discard/keep menu, no fixing (checks → `ci-check-triage`, comments → `pr-review-triage`, bugs → `debug-loop`), no merging.
@@ -305,8 +315,8 @@ Always print the exact command and wait for confirmation:
 ## Composition
 
 - **Callers:** verify-before-done offers this skill on success ("verify is green — open the draft PR?") and hands off only on the user's yes; blueprint Phase 7 on user's "PR it" choice; direct user invocation after any green session.
-- **Reads:** `verify.json`, `progress.json`, current `spec.v*.md`, `handoff.md`, current `plan.v*.md`, `decisions.md`, `open-questions.md` — all from `<active>/`, all optional; degrades gracefully to git-log body when workspace is absent. `open-questions.md` count is surfaced in the pre-flight summary.
-- **Writes:** nothing to repo or workspace directly. Side effects: `git push`, `gh pr create --draft`, `gh pr edit`, `gh pr ready`, `gh pr edit --add-reviewer` (at promotion), and `ScheduleWakeup` for the background watch. May invoke `knowledge-capture` (which owns its own writes).
+- **Reads:** `verify.json` and `dossier.json` (`brief`, `spec.latest`, `plan.latest`, `decisions`, `execution`) from `<active>/`, both optional; degrades gracefully to git-log body when workspace is absent. The pending-decision and deviation counts are surfaced in the pre-flight summary.
+- **Writes:** nothing to the repo. In the dossier: `meta.pr` (the PR URL, right after `gh pr create`) and `meta.branch`; under a grant, the `auto` decision for the title. Side effects: `git push`, `gh pr create --draft`, `gh pr edit`, `gh pr ready`, `gh pr edit --add-reviewer` (at promotion), and `ScheduleWakeup` for the background watch. May invoke `knowledge-capture` (which owns its own writes).
 - **Calls:**
   - `knowledge-capture` once at pre-flight gate #6 (interactive mode only), passing `caller=finish-branch`.
   - `ci-check-triage` during the watch phase when checks are red, passing `caller=finish-branch` + `PR_NUMBER`. It owns classification and delegates real fixes to debug-loop.
@@ -317,6 +327,6 @@ Always print the exact command and wait for confirmation:
 
 ## Open questions
 
-- **Top-3 decisions selection:** most recent vs. highest-conflict vs. scope-affecting. Punted to dogfooding (decisions.md deferred #4).
+- **Top-3 decisions selection:** most recent vs. highest-conflict vs. scope-affecting. Punted to dogfooding.
 - **Convention detection threshold:** the 60% heuristic for ticket-prefixed repos needs calibration after real use across more repos.
 - **Body refresh on push:** should finish-branch offer to refresh the PR body when new commits are pushed after PR is open? Currently no — explicit invocation only.

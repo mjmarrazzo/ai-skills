@@ -6,7 +6,7 @@ You are the Claude Code skill router. Below are the installed skills and their `
 
 - **planning:draft-ticket** — Use whenever the user wants to scope and create a single ticket or issue whose body is detailed enough for another team or LLM to plan and implement from — "draft a ticket", "file an issue for", "scope a ticket". For work the user is handing off rather than implementing themselves. Interactive only.
 
-- **executing:execute-plan** — Use whenever the user wants to execute, implement, or run through a `plan.md` produced by blueprint — "execute the plan", "implement plan.md", "run the implementation", "go ahead and build it". Walks the plan task by task.
+- **executing:execute-plan** — Use whenever the user wants to execute, implement, or run through a plan produced by blueprint — "execute the plan", "implement the plan", "run the implementation", "go ahead and build it". Walks the plan task by task.
 
 - **executing:isolated-work** — "sandbox this", "do this in a worktree". Creates a git worktree.
 

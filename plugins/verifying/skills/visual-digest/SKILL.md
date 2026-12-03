@@ -41,7 +41,7 @@ Auto mode opt-in:
 - Caller parameter: `mode=auto`.
 - Sibling invocation: `ui-validation` and `blueprint` pass `mode=auto` by default (they've already gated the user; double-prompting is friction).
 
-In auto mode, the skill infers from filename keywords + image dims and **logs every inference** to `.claude-plans/<active>/open-questions.md` (workspace) or `./.claude-results/<ts>/open-questions.md` (ad-hoc), one dated bullet per inferred decision.
+In auto mode, the skill infers from filename keywords + image dims and **logs every inference**: in a workspace, as one pending `auto` decision in `dossier.json` listing the inferences (`<workspace>/.dossier/GUIDE.md` § Decisions); ad-hoc, in `./.claude-results/<ts>/open-questions.md`, one dated bullet per inference.
 
 ## Inputs
 
@@ -108,10 +108,10 @@ The skill **requires** a vision-capable Claude model with at least one image att
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored).
 
 ## Composition
@@ -122,7 +122,7 @@ The skill **requires** a vision-capable Claude model with at least one image att
 | **Callers** | `ui-validation` (post-Playwright, describe or compare), `blueprint` (Phase 1 if mockup attached) |
 | **Cycle posture** | `caller` defaults to `chat` when user-invoked; `caller=visual-digest` is misuse — skill logs and no-ops |
 | **Reads** | the image(s) |
-| **Writes** | YAML digest at the path above; idempotent `.gitignore` append for `.claude-results/`; `open-questions.md` entries in auto mode |
+| **Writes** | YAML digest at the path above; idempotent `.gitignore` append for `.claude-results/`; an `auto` decision in the workspace dossier (ad-hoc: `open-questions.md`) in auto mode |
 | **Validates** | every written digest via `scripts/validate-digest.py` before reporting |
 
 If a referenced sibling skill is not installed, mention it once and degrade gracefully — don't fail the workflow.

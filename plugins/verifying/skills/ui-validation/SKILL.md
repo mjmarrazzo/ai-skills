@@ -10,7 +10,7 @@ description: Use this skill whenever UI changes need browser verification — af
 ## Inputs — resolution order
 
 1. **Caller-supplied (highest precedence).** If the calling skill passes `{surfaces, viewports, headless, caller}` as a context parameter, accept it verbatim. Skip inference entirely.
-2. **Plan surface list.** Blueprint's plan template requests `[URL path] × [viewport(s)] × [check]` triples in the verification task. If present in the active workspace's highest-N `plan.v*.md`, use them.
+2. **Plan surface list.** A `ui` task in the dossier's plan names its surfaces in `verify.expect` as `[URL path] × [viewport(s)] × [check]`. Read the `ui` tasks from `plan.latest.blocks` (all of them for the end-of-plan sweep; the one task for a per-task check) and use those.
 3. **Inferred from diff.** If no explicit surface list, inspect changed files to derive routes:
    - Next.js / Remix: file-system routes from `app/` or `pages/`
    - React Router: `<Route path=...>` declarations referencing the changed components
@@ -43,10 +43,10 @@ Viewport aliases: `mobile: 375×667`, `tablet: 768×1024`, `desktop: 1280×800`,
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored; see Screenshot paths below).
 
 ## Screenshot paths
@@ -54,7 +54,7 @@ Viewport aliases: `mobile: 375×667`, `tablet: 768×1024`, `desktop: 1280×800`,
 Where screenshots land depends on who invoked the skill and whether a workspace is active:
 
 - **Per-task smoke check** (invoked by execute-plan mid-execution):
-  `.claude-plans/<active>/screenshots/task-<N>/<viewport>/<surface>.png`
+  `.claude-plans/<active>/screenshots/<task-id>/<viewport>/<surface>.png`
 - **End-of-plan sweep** (invoked by verify-before-done):
   `.claude-plans/<active>/screenshots/final/<viewport>/<surface>.png`
 - **Ad-hoc (no workspace active):**
@@ -121,6 +121,20 @@ If npm is unavailable or the install fails, skip the diff with an advisory and s
 
 Surface to the user after any Path C run that adding Playwright to the repo would make future checks faster and more precise.
 
+## Recording screenshots in the dossier
+
+In workspace mode, every screenshot kept from a run is added to the dossier's `execution.screens`, so the human sees it in the viewer's Screens tab next to the spec block it shows. Skip this in ad-hoc mode, and when the dossier has no `execution` yet.
+
+```bash
+D set F 'execution.screens[s-<surface>-<viewport>]' '{"title":"<surface> (<viewport>)","path":"screenshots/final/desktop/dashboard.png","viewport":"desktop 1280","block":"<spec block id>","baseline":"<path, when one exists>","note":"<diff % or what to look at; omit when clean>"}'
+```
+
+- `D` is `node <workspace>/.dossier/dossier.mjs`, `F` is `<workspace>/dossier.json`.
+- `path` and `baseline` are **relative to the dossier file**, and the files must exist. A baseline outside the workspace is copied to `screenshots/baselines/` first.
+- `block` is the spec `change` block the surface belongs to: the task's `implements` entry with `area: ui`. Leave it out when there is no clear one.
+- The same id is reused on a re-run, so the newest capture replaces the old entry. The per-task and final captures of one surface share an id; final wins.
+- Failed surfaces are recorded too, with the diff image as `path` and the failure in `note`.
+
 ## Visual diff policy
 
 When a baseline exists: pixel diff with a 2% default threshold, overridable per surface. Paths A and B use Playwright's built-in `toHaveScreenshot`; Path C uses the pixelmatch helper above.
@@ -164,8 +178,8 @@ On any (post-retry) failure:
 
 - **Callers:** execute-plan (per-task smoke check, passing `caller=execute-plan` and a narrow `{surfaces}` contract); verify-before-done (end-of-plan sweep, passing `caller=verify-before-done`).
 - **Callees:** debug-loop (on failure, with `caller=ui-validation`; if not installed, surface the failure report directly and note the missing sibling); visual-digest (after each screenshot when a baseline or mockup exists, with `caller=ui-validation`, `mode=auto`; if not installed, note it once and continue with pixel diff alone).
-- **Reads:** active workspace's highest-N `plan.v*.md` for surface declarations; `.env*` files for credential detection (read-only probe, never secrets); `package.json` / README / `docker-compose.yml` for dev-server detection.
-- **Writes:** screenshot tree (see Screenshot paths section); `pixel-diff.mjs` + its `--no-save` deps under `<workspace>/scripts/`; idempotent `.gitignore` appends for `.claude-results/` and ad-hoc scratch test files; deletes `tests/e2e/_blueprint-scratch/` after the run.
+- **Reads:** the dossier's `plan.latest` `ui` tasks for surface declarations; `.env*` files for credential detection (read-only probe, never secrets); `package.json` / README / `docker-compose.yml` for dev-server detection.
+- **Writes:** screenshot tree (see Screenshot paths section); `execution.screens` entries in the workspace dossier; `pixel-diff.mjs` + its `--no-save` deps under `<workspace>/scripts/`; idempotent `.gitignore` appends for `.claude-results/` and ad-hoc scratch test files; deletes `tests/e2e/_blueprint-scratch/` after the run.
 
 If a referenced sibling skill is not installed, mention it once and degrade gracefully — don't fail the workflow.
 

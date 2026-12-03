@@ -97,7 +97,7 @@
     "silent_writes_allowed": false,
     "confirmation_required": "always",
     "interactive_mode_flow": "queue across session, batched AskUserQuestion at session end",
-    "auto_mode_flow": "log proposed entries to .claude-plans/<active>/open-questions.md as deferred reviewables",
+    "auto_mode_flow": "record each proposed entry as a pending auto decision in the workspace dossier.json (ad hoc: open-questions.md under .claude-results) as a deferred reviewable",
     "v1_rule": "the 'always ask' rule is permanent for v1 - do not add an auto-write opt-in"
   }
 }

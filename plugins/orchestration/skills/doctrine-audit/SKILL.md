@@ -113,7 +113,7 @@ doctrine-audit is an ad-hoc sweep, not a plan-workspace skill — its artifacts 
 - `findings.md` — the full consolidated findings list (including anything dropped at the gate or deferred by the max-findings gate), so nothing is lost between the summary and the tracker.
 - `open-questions.md` — auto-mode deferred decisions: the filed set, deferred findings beyond the max-findings cap, and any judgment calls made without asking.
 
-If a pipeline grant put the run inside an active `.claude-plans/<active>/` workspace, use that workspace's `open-questions.md` instead for the deferred log.
+If a pipeline grant put the run inside an active `.claude-plans/<active>/` workspace, record the deferred items there instead, as pending `auto` decisions in its `dossier.json` (`<workspace>/.dossier/GUIDE.md` § Decisions).
 
 ## Composition & degradation
 

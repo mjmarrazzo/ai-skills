@@ -19,7 +19,7 @@ The common failure is mechanical mapping: read the existing structs and turn eac
 
 - The goal of the change and the repo root.
 - **Standalone:** whatever the user gave you. Ask for the code or the existing schema if neither is present.
-- **`caller=blueprint`:** `WORKSPACE_PATH`, with `handoff.md` on disk. Write your output as the data-model section of `foundation.v<N>.md` (shape in blueprint's `references/foundation-template.md`) and return blueprint's fixed-shape report, not the document.
+- **`caller=blueprint`:** `WORKSPACE_PATH`, with the brief in `<workspace>/dossier.json` (`get … brief`). Write your output as blocks in the dossier's `foundation` section (below) and return blueprint's fixed-shape report, not the content.
 
 ## The process
 
@@ -104,6 +104,8 @@ These files hold the parts that date. When one disagrees with the store's curren
 ## Output
 
 The data-model section, in this order: entities → invariants (with sources and an enforcement decision each) → relationships (with verdicts) → access patterns (table) → physical design (keys, constraints, indexes, each justified) → evolution notes → open questions. Lead with a three-to-five-line **at a glance** a reviewer can read in under a minute: entity count, the riskiest invariant, the hard-to-change choices, any unserved pattern.
+
+**`caller=blueprint`:** the output is the `foundation` section of `<workspace>/dossier.json`, not a document. Read `<workspace>/.dossier/GUIDE.md` for the commands and blueprint's `references/foundation.md` for the block mapping: one `entity` block per entity with its fields and invariants (`source` and `enforcedBy` on each), relationships and access patterns as `table` blocks, physical design as `code` (DDL, key schema) or `table` blocks, evolution as a `note`, modelling choices as `architectural` decisions. The at-a-glance lines are the revision's `summary`, `hardestToChange`, `riskiestInvariant` and `gaps`. Open questions that block go in `brief.open`.
 
 Standalone: write it where the user asks, or into the conversation if it is short.
 
