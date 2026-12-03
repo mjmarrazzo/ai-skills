@@ -108,7 +108,7 @@ Enforced at write time. Caps: `library`=200, `service`=280, `platform`=220, `too
    - **Second:** truncate Common patterns to the single most-central pattern.
    - **Third:** truncate Mental model to 1 paragraph.
    Each truncation emits an audit log row: `cap_truncated section=<x> kept_lines=<n>`.
-4. If still over cap: REFUSE the write. Surface the assembled body to the user (interactive mode) or `open-questions.md` (auto mode). The brief is NOT persisted.
+4. If still over cap: REFUSE the write. Surface the assembled body to the user (interactive mode) or the auto-mode deferral log. The brief is NOT persisted.
 
 Pattern snippets longer than 15 lines are auto-truncated to the first 15 with `# ...` trailing comment.
 

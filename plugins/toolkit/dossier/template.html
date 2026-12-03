@@ -565,7 +565,7 @@ function sectionHead(name, rev) {
   }
   if (name === 'foundation') {
     return `<dl class="facts-grid">${fact('Summary', rev.summary)}${fact('Hardest to change later', rev.hardestToChange)}
-      ${fact('Riskiest invariant', rev.riskiestInvariant)}${fact('Ruled out', rev.ruledOut)}${fact('Review', rev.review)}</dl>`;
+      ${fact('Riskiest invariant', rev.riskiestInvariant)}${fact('Ruled out', rev.ruledOut)}${fact('Gaps', rev.gaps)}${fact('Review', rev.review)}</dl>`;
   }
   const fc = fileCounts(rev.blocks);
   return `<dl class="facts-grid">${fact('Approach', rev.approach)}${fact('How far it runs alone', frontier(rev.blocks))}
@@ -633,7 +633,7 @@ function queueHTML() {
 }
 
 function vOverview() {
-  const b = D.brief, spec = latest('spec'), plan = latest('plan'), ex = D.execution;
+  const b = D.brief || { what: 'Discovery has not been written yet.', why: '', constraints: [] }, spec = latest('spec'), plan = latest('plan'), ex = D.execution;
   const changes = (spec?.blocks || []).filter((x) => x.type === 'change');
   const areas = [...new Set(changes.map((x) => x.area))];
   const total = reviewItems().length;
@@ -663,6 +663,8 @@ function vOverview() {
       <div class="stat muted">${(() => { const f = fileCounts(plan.blocks); return `${f.create} files created, ${f.modify} modified, ${f.del} deleted.`; })()}</div>` : ''}
     ${exec}
 
+    ${b.open?.length ? `<div class="callout" style="margin-top:18px"><div class="lbl">Still open</div><ul>${b.open.map((x) => `<li>${inline(x)}</li>`).join('')}</ul></div>` : ''}
+
     <h2>Ground rules</h2>
     <div class="cols2">
       <div><div class="lbl">Constraints</div><ul>${b.constraints.map((x) => `<li>${inline(x.text)} <span class="muted small">(${inline(x.source)})</span></li>`).join('')}</ul></div>
@@ -670,6 +672,10 @@ function vOverview() {
     </div>
     ${b.qa?.length ? `<details><summary>Discovery questions and answers (${b.qa.length})</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>Question</th><th>Answer</th><th>So</th></tr></thead><tbody>${
       b.qa.map((x) => `<tr><td>${inline(x.q)}</td><td>${inline(x.a)}</td><td>${x.implication ? inline(x.implication) : ''}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    ${b.orientation?.length || b.conventions?.length ? `<details><summary>Where it lives in the repo (${(b.orientation?.length || 0) + (b.conventions?.length || 0)})</summary>
+      ${b.orientation?.length ? `<ul class="paths" style="margin-top:8px">${b.orientation.map((x) => `<li><span>${esc(x.path)}</span><span class="n">${inline(x.role)}</span></li>`).join('')}</ul>` : ''}
+      ${b.conventions?.length ? `<div class="lbl" style="margin-top:8px">Conventions</div><ul>${b.conventions.map((x) => `<li>${inline(x)}</li>`).join('')}</ul>` : ''}</details>` : ''}
+    ${b.known?.length ? `<details><summary>Already known (${b.known.length})</summary><ul style="margin-top:8px">${b.known.map((x) => `<li>${inline(x.text)} <span class="muted small">(${inline(x.source)})</span></li>`).join('')}</ul></details>` : ''}
     ${b.pointers?.length ? `<details><summary>Pointers (${b.pointers.length})</summary><ul class="paths" style="margin-top:8px">${b.pointers.map((x) => `<li><span class="n">${inline(x.label)}</span><span>${esc(x.ref)}</span></li>`).join('')}</ul></details>` : ''}
 
     ${hist.length ? `<h2>Revisions</h2><ul>${hist.map(({ n, r }) =>

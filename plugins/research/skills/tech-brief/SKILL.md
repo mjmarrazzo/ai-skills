@@ -25,7 +25,7 @@ Skip when: user opts out ("skip the brief", "no brief", "don't research") or the
 
 **Default: interactive.** Before any research run, the skill fires a two-question wave (see "Interactive question wave" below). The user gates the methodology.
 
-**Autonomous (opt-in):** explicit phrase ("go full auto", "autonomous", "no questions") or caller param `mode=auto`. In auto mode the skill infers library, ecosystem, version, and source set; runs the fan-out; writes the brief. Every non-trivial inference is logged to `.claude-plans/<active>/open-questions.md` (or `./.claude-results/<ts>/tech-brief/open-questions.md` ad-hoc) per the canonical format:
+**Autonomous (opt-in):** explicit phrase ("go full auto", "autonomous", "no questions") or caller param `mode=auto`. In auto mode the skill infers library, ecosystem, version, and source set; runs the fan-out; writes the brief. Every non-trivial inference is logged. Inside a blueprint workspace (a `.claude-plans/<active>/` with a `dossier.json`), as a pending `auto` decision in the workspace's `dossier.json` (`<workspace>/.dossier/GUIDE.md` § Decisions) with the fields below mapped to `title` / `decision` / `why`. Otherwise to `./.claude-results/<ts>/tech-brief/open-questions.md` in this format:
 
 ```markdown
 ## <date> — tech-brief — <topic>
@@ -190,7 +190,7 @@ Subsequent writes skip steps 2 and 3.
 
 - **Rewriting existing briefs** — append-only history, edit-only body; `research_new + clobber=true` (with `reason`) is the only escape hatch.
 - **Paraphrasing upstream docs** — the brief is mental model + gotchas; link the depth, don't restate it.
-- **Auto-triggering silently** — interactive default with the 2-question wave; auto mode logs every inference to `open-questions.md`.
+- **Auto-triggering silently** — interactive default with the 2-question wave; auto mode logs every inference (workspace dossier decision, or `open-questions.md` ad-hoc).
 - **Per-repo briefs** — repo-scoped knowledge is `knowledge-capture`'s namespace; this skill is global.
 - **Bloating past the per-kind cap** (library=200, service=280, platform=220, tool=180) — truncate References → Common patterns → Mental model, then refuse and surface the body.
 - **Trusting "latest" without naming it** — resolve to a concrete semver at write time; never persist the string "latest".

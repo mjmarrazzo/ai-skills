@@ -2,6 +2,32 @@
 
 Every file hive reads or writes, and the one autonomy rule that makes the whole design work.
 
+## `dossier.json` — the record
+
+Per workspace, at `.claude-plans/<active>/dossier.json`, created by hive with the dossier tool's `init` before any phase runs:
+
+```bash
+SRC=$(ls -d ~/.claude/plugins/cache/*/toolkit/*/dossier 2>/dev/null | sort -V | tail -1)
+node "$SRC/dossier.mjs" init <workspace> --title "<short title>" --tier <tier> --oversight <every-step|plan-check|auto> \\
+  [--ticket <KEY> --ticket-url <url>] [--branch <branch>]
+```
+
+`init` also copies the tool into `<workspace>/.dossier/`; every later call uses that copy (`D` = `node <workspace>/.dossier/dossier.mjs`, `F` = `<workspace>/dossier.json`). The writer's reference is `<workspace>/.dossier/GUIDE.md`.
+
+It is the single human-readable artifact of the run — brief, foundation, spec, decisions, plan, execution — and the phases own its content. Hive's own touches are few:
+
+| Hive does | Command |
+|---|---|
+| Read where the run stands | `D status F` |
+| Decide whether a foundation phase runs | `D get F brief.foundations` |
+| Track status, tier, branch, PR | `D merge F meta '{"status":"awaiting-approval"}'` |
+| Record a call it made for the user | `D add F decisions '<auto decision>'` |
+| Show it to the human | `D build F --open` |
+
+`meta.oversight` uses hyphens (`every-step`, `plan-check`); the grant below keeps its spaced spelling. They mean the same thing.
+
+The two JSON files below are machine state: who may proceed without asking, and where the run is. They are not for a human and do not go in the dossier.
+
 ## `.pipeline.json` — the grant
 
 Per workspace, at `.claude-plans/<active>/.pipeline.json`.
@@ -20,7 +46,7 @@ Per workspace, at `.claude-plans/<active>/.pipeline.json`.
 }
 ```
 
-New fields: `oversight`, `tier`, `upsized_at`. `tier` is the only field hive rewrites, and it does so atomically (tmpfile + `mv`, the pattern at `execute-plan/SKILL.md:280-287`). `granted_at` comes from `date -u +%Y-%m-%dT%H:%M:%SZ` and is never fabricated.
+New fields: `oversight`, `tier`, `upsized_at`. `tier` is the only field hive rewrites, and it does so atomically (tmpfile + `mv`). `granted_at` comes from `date -u +%Y-%m-%dT%H:%M:%SZ` and is never fabricated.
 
 ### The one autonomy rule
 
@@ -38,11 +64,11 @@ Resolution order for every reader (`blueprint`, `execute-plan`, `finish-branch`)
 2. The invocation prompt carries `mode=auto`.
 3. `.pipeline.json` carries `"mode": "auto"`.
 
-None of the three → interactive. This is verbatim in meaning from `blueprint/SKILL.md:24-41`. `oversight` and `tier` are additive, advisory, and never required — a reader who has never heard of them behaves correctly on a hive grant.
+None of the three → interactive. This is verbatim in meaning from blueprint's "Autonomy is granted, never inferred" section. `oversight` and `tier` are additive, advisory, and never required — a reader who has never heard of them behaves correctly on a hive grant.
 
-### Direct tier writes no grant and no workspace
+### Direct tier writes no grant, no workspace and no dossier
 
-There is no spec, plan, or progress state to protect, and the run is one worker plus one reviewer. Both its workers are sealed, so they carry `mode=auto` at every oversight level (grant source 2); the `every step` pause lives in hive, between the reviewer's verdict and the commit, never inside a worker. A direct run that upsizes creates the workspace and the grant at that moment.
+There is no spec, plan, or execution state to protect, and the run is one worker plus one reviewer. Both its workers are sealed, so they carry `mode=auto` at every oversight level (grant source 2); the `every step` pause lives in hive, between the reviewer's verdict and the commit, never inside a worker. A direct run that upsizes creates the workspace, the dossier and the grant at that moment.
 
 ## `hive.json` — the run cursor
 
@@ -61,7 +87,7 @@ New, per workspace: `.claude-plans/<active>/hive.json`. Written atomically after
     { "at": "<ts>", "from": "plan-only", "to": "full", "phase": "plan", "reason": "<worker's one-line reason>" }
   ],
   "workers": [
-    { "phase": "spec", "model": "opus", "artifact": "/abs/spec.v1.md", "at": "<ts>" }
+    { "phase": "spec", "model": "opus", "artifact": "spec v1", "at": "<ts>" }
   ],
   "halt": { "at": "<ts>", "condition": "<name>", "detail": "<one line>" },
   "resume_prompt": "<verbatim paste-able text for a fresh session>",
@@ -69,7 +95,7 @@ New, per workspace: `.claude-plans/<active>/hive.json`. Written atomically after
 }
 ```
 
-**Two-files rationale.** The grant is durable evidence and is read-cached. The cursor is rewritten constantly — it mirrors `progress.json` being "the breadcrumb, not the contract."
+**Two-files rationale.** The grant is durable evidence and is read-cached. The cursor is rewritten constantly; it is a breadcrumb, and the dossier is the record.
 
 ## `.claude-plans/.hive-oversight`
 
@@ -95,19 +121,16 @@ Fields are ` · `-separated `key=value` pairs after the timestamp and event kind
 └── <YYYY-MM-DD>-<slug>/              # plan-only and full tiers only
     ├── .pipeline.json                # EXTENDED — grant + tier (tier rewritable)
     ├── hive.json                     # NEW — run cursor, upsizes, resume prompt
-    ├── handoff.md                    # blueprint; carries the **Foundations:** line hive greps
-    ├── foundation.v<N>.md            # blueprint phase=foundation; absent when Foundations is none
-    ├── spec.v<N>.md                  # blueprint, unchanged; absent at plan-only tier
-    ├── plan.v<N>.md                  # blueprint, unchanged
-    ├── decisions.md                  # blueprint, unchanged
-    ├── open-questions.md             # blueprint, unchanged; hive appends upsizes + skipped gates
-    ├── progress.json                 # execute-plan; gains `upsize_requested` task status
+    ├── dossier.json                  # the record: brief, foundation, spec, decisions, plan, execution
+    ├── dossier.html                  # built from dossier.json for the human
+    ├── .dossier/                     # tool, schema, template, GUIDE.md (copied by init)
+    ├── screenshots/                  # ui-validation; referenced from dossier execution.screens
     └── verify.json                   # verify-before-done, unchanged
 ```
 
 Invariants:
 
-- `.pipeline.json` exists before any phase worker is spawned.
+- `dossier.json` and `.pipeline.json` exist before any phase worker is spawned.
 - `hive.json.phase` is monotonic except on upsize, which may move it backward to the phase the new tier restarts from.
 - A workspace has at most one live hive run.
 - Slug derivation: ticket key if the work item carries one (`^[A-Z][A-Z0-9]+-\d+`), else a 3–5 word kebab summary, always date-prefixed.
@@ -117,13 +140,13 @@ Invariants:
 Detection at entry, in order:
 
 1. Active workspace holds `.pipeline.json` with `"orchestrator": "hive"` → resume candidate.
-2. Read `hive.json` for `phase` / `phase_status`. **Cross-check against artifacts on disk, and trust the artifacts** — `hive.json` is a breadcrumb: `foundation.v*.md` / `spec.v*.md` / `plan.v*.md` present → those phases landed (a `no foundation phase` entry in `decisions.md` also counts as landed); `progress.json` task states → how far execution got; `verify.json` with `commit_sha == HEAD` and `pass` → verify landed; `gh pr view --json url,isDraft,statusCheckRollup` → whether ship started or finished.
+2. Read `hive.json` for `phase` / `phase_status`. **Cross-check against the dossier, and trust the dossier** — `hive.json` is a breadcrumb. `D status F` shows it in a few lines: `brief` written → discovery landed; `foundation` / `spec` / `plan` at a revision → those phases landed (empty `brief.foundations.kinds` with a reason also counts as foundation landed); the `execution` line → how many tasks are done, which is next, which are blocked; `verify.json` with `commit_sha == HEAD` and `pass` → verify landed; `gh pr view --json url,isDraft,statusCheckRollup` → whether ship started or finished.
 3. Resume silently when the grant is still valid — same `task_ref`, same branch, `stop_at` unchanged — and note the resume in the final report. Otherwise confirm: *"found a partial hive run at `<workspace>`, tier `<t>`, last completed phase `<p>`; resume from `<next>`?"*
 
 Never re-run a completed phase: no re-planning over an existing plan, no re-executing `done` tasks, no second PR. **Verify is the sole exception — always re-run it on resume**, cheap and staleness-prone.
 
-`hive.json.resume_prompt` is regenerated on every phase transition and holds a paste-able instruction for a fresh session: the workspace absolute path, the tier, the oversight level, the phase to resume from, and the artifacts already on disk. It is printed once at the end of a run and once at any halt — **never as a mid-run gate**.
+`hive.json.resume_prompt` is regenerated on every phase transition and holds a paste-able instruction for a fresh session: the workspace absolute path, the tier, the oversight level, the phase to resume from, and what the dossier already holds. It is printed once at the end of a run and once at any halt — **never as a mid-run gate**.
 
 ## Source of truth
 
-The three-source grant rule above is quoted from `blueprint/SKILL.md:24-41` and `execute-plan/SKILL.md:18-34`, reproduced, not improved. Hive adds no fourth way to become autonomous — see spec § Security.
+The three-source grant rule above is the one in blueprint's and execute-plan's "Autonomy is granted, never inferred" sections, reproduced, not improved. Hive adds no fourth way to become autonomous.

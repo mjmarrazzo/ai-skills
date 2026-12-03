@@ -19,7 +19,7 @@ Run when:
 - The deliverable is one ticket/issue, not a backlog.
 
 Skip when:
-- User says "blueprint this" / "plan this" — they want the heavier `blueprint` workflow with `handoff.md` + `spec.v*.md` + `plan.v*.md`.
+- User says "blueprint this" / "plan this" — they want the heavier `blueprint` workflow with its brief, spec and plan in a workspace dossier.
 - User explicitly says "just create the ticket, no workshop" with all required fields supplied — resolve the tracker (Phase 7) and create directly. (If the user supplies rich detail but doesn't opt out of workshop, run the fast-path described in Phase 2.)
 - User is mid-implementation and asking to "track this" — one-shot create, no workshop.
 - Input is a meeting-notes doc or a full spec to decompose into many tickets — that's multi-ticket work, out of scope here. If an Atlassian sibling skill for that is installed, route to it; otherwise tell the user this skill does one ticket per run.
@@ -28,7 +28,7 @@ Skip when:
 
 **None.** This skill writes nothing to disk by default. The created ticket lives in its tracker. On completion, the skill offers (once, low-key) to save the markdown body to `./<KEY>.md` at cwd; default no.
 
-Anti-pattern: do not open `.claude-plans/`, do not write `handoff.md`, do not write `spec.v*.md`. That is `blueprint` territory.
+Anti-pattern: do not open `.claude-plans/`, do not create a dossier. That is `blueprint` territory.
 
 ## Phases
 

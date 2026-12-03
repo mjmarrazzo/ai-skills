@@ -1,7 +1,7 @@
 {
   "name": "review",
-  "version": "0.1.0",
-  "description": "Code review lifecycle — finish-branch, pr-review-triage. Open a clean-state PR from spec/handoff, then triage the review feedback with fix-and-reply.",
+  "version": "0.2.0",
+  "description": "Code review lifecycle \u2014 finish-branch, pr-review-triage. Open a clean-state PR from the dossier, then triage the review feedback with fix-and-reply.",
   "author": {
     "name": "mjmarrazzo"
   }

@@ -210,7 +210,7 @@
     "first": "confirm name + kind + ecosystem + version/snapshot",
     "second": "sources + depth (standard | shallow | deep | custom)"
   },
-  "auto_mode_deferral_file": ".claude-plans/<active>/open-questions.md",
+  "auto_mode_deferral": "pending auto decision in .claude-plans/<active>/dossier.json",
   "auto_mode_deferral_file_ad_hoc": "./.claude-results/<ts>/tech-brief/open-questions.md",
   "directory_lifecycle": {
     "created_on": "first WRITE in $HOME",
@@ -230,7 +230,7 @@
   "write_policy": {
     "silent_writes_allowed": false,
     "interactive_mode_flow": "2-question AskUserQuestion wave before research; deterministic assembly from sources after confirmation",
-    "auto_mode_flow": "infer inputs, log each non-trivial inference to open-questions.md, write deterministically; never hallucinate when sources fail",
+    "auto_mode_flow": "infer inputs, log each non-trivial inference (workspace dossier auto decision, or open-questions.md ad hoc), write deterministically; never hallucinate when sources fail",
     "hallucination_rule": "if homepage + README + changelog all fail, REFUSE the brief; do not synthesize from training data"
   },
   "cross_machine_sync": {

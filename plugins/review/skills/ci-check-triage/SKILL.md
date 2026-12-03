@@ -84,7 +84,7 @@ Tag each verdict `high` / `medium` / `low` confidence. The flaky-vs-real call is
 
 ### Reading workspace context
 
-Apply the canonical active-workspace resolution (same as pr-review-triage and finish-branch): `WORKSPACE_PATH` param → enumerate `.claude-plans/*/` for `plan.v*.md`/`spec.v*.md` (blueprint writes only versioned artifacts; use the highest-N version) → one match use it, multiple prefer the branch's ticket key, zero → ad-hoc. When present, the current plan and spec help judge whether a failing test is testing in-scope behavior. In ad-hoc mode, classify from the log + diff alone and lower confidence one notch.
+Apply the canonical active-workspace resolution (same as pr-review-triage and finish-branch): `WORKSPACE_PATH` param → enumerate `.claude-plans/*/` for a `dossier.json` (the plan and spec are its `plan.latest` / `spec.latest`) → one match use it, multiple prefer the branch's ticket key, zero → ad-hoc. When present, the current plan and spec help judge whether a failing test is testing in-scope behavior. In ad-hoc mode, classify from the log + diff alone and lower confidence one notch.
 
 ## User-approval gate
 
@@ -129,7 +129,7 @@ test -f .claude-plans/<active>/.pipeline.json && \
 Under a grant:
 - Proceed without approval for **`real failure` → debug-loop** handoffs and for the **single allowed re-run** of a `flaky / infra` check.
 - `external blocker`, `coverage / quality gate`, and anything that hits a cap (second failure after re-run, unappliable fix) → halt and surface; these are never auto-actioned.
-- Log every auto decision to the workspace `open-questions.md`.
+- Record every auto decision as a pending `auto` decision in the workspace's `dossier.json` (`<workspace>/.dossier/GUIDE.md` § Decisions).
 
 Safety gates (dirty tree, cap breaches, rejected pushes) still block in auto mode — auto waives permission prompts, never protection.
 
@@ -194,7 +194,7 @@ If invoked by finish-branch, control returns to its watch loop, which re-evaluat
 
 - **Called by:** the user directly; `finish-branch` automatically when its watch detects failed checks (passing `caller=finish-branch` + `PR_NUMBER`).
 - **Calls:** `debug-loop` for every non-trivial real failure (`caller=ci-check-triage` + failure bundle). debug-loop's caller-guard means it won't loop back here. `verify-before-done` is **not** called directly — debug-loop runs its own verify at the end of a fix; for inline lint fixes, re-running the lint command locally is sufficient.
-- **Reads:** `handoff.md`, current `spec.v*.md`, current `plan.v*.md`, `decisions.md` (all optional) for scope context; check logs + diff via `gh` and git.
+- **Reads:** the workspace dossier (`brief`, `spec.latest`, `plan.latest`, `decisions`; optional) for scope context; check logs + diff via `gh` and git.
 - **Writes:** code edits (only the mechanical inline fixes — debug-loop owns its own edits); git commit(s); `git push`. Triggers `gh run rerun` for flaky checks. Never marks the PR ready — that's finish-branch's call after the watch comes back clean.
 - **Caller flag:** pass `caller=ci-check-triage` to all sibling invocations (cycle-prevention convention).
 - **Sibling absent:** debug-loop not installed → surface the failing command + log and stop before committing; don't guess at a fix. finish-branch not installed → run standalone and offer to watch the re-run yourself.

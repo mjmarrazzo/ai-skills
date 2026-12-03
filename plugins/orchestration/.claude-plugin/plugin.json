@@ -1,7 +1,7 @@
 {
   "name": "orchestration",
-  "version": "0.1.0",
-  "description": "Orchestration — hive, doctrine-audit. Fleet-style skills that drive the rest of the spine: one sizes work, picks a depth tier, and drives the spine at a chosen oversight level to a ready-for-review PR, the other sweeps the codebase against your doctrine and files scoped issues.",
+  "version": "0.2.0",
+  "description": "Orchestration \u2014 hive, doctrine-audit. Fleet-style skills that drive the rest of the spine: one sizes work, picks a depth tier, and drives the spine at a chosen oversight level to a ready-for-review PR, the other sweeps the codebase against your doctrine and files scoped issues.",
   "author": {
     "name": "mjmarrazzo"
   }

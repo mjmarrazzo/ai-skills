@@ -23,9 +23,9 @@ Opt-out: "just revert it", "I'll debug this myself", "skip the analysis", or if 
 The skill needs enough context to reproduce the failure without guessing. In order of preference:
 
 1. **The failure artifact** — full error output, stack trace, or test runner output. Truncated is not enough; ask for the full output if it was cut.
-2. **What was being attempted** — the task from the highest-N `plan.v*.md`, or the user's description of what they ran and expected.
+2. **What was being attempted** — the task from the dossier's plan (`plan.latest.blocks[<task-id>]`), or the user's description of what they ran and expected.
 3. **What changed recently** — git diff since the last green state, or the task boundary from execute-plan.
-4. **The active workspace** — if a `.claude-plans/<active-dir>/` is present (resolved via the algorithm below), read `handoff.md` for repo orientation and `decisions.md` for prior choices that might be relevant.
+4. **The active workspace** — if a `.claude-plans/<active-dir>/` is present (resolved via the algorithm below), read the dossier's `brief` (`orientation`, `conventions`, `known`) for repo orientation and `decisions` for prior choices that might be relevant.
 5. **Caller flag** — when invoked by another skill, accept `caller=<skill-name>` as a parameter. Store it; it gates Phase 6 and is noted in any decision-log entry written in Phase 7.
 
 If any of the first three is missing when invoked from chat, ask for them before starting. If invoked programmatically by execute-plan or ui-validation, those callers are responsible for passing the bundle.
@@ -35,10 +35,10 @@ If any of the first three is missing when invoked from chat, ask for them before
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored).
 
 ## Phase 1: Reproduce
@@ -136,7 +136,7 @@ Before declaring verify complete, grep for `DEBUG-LOOP-TEMP` across all modified
 
 ## Phase 7: Log decision
 
-If a `.claude-plans/<active-dir>/` workspace is active (resolved via the canonical active-workspace algorithm), append to `decisions.md`. If not, print the decision entry to chat.
+If a `.claude-plans/<active-dir>/` workspace is active (resolved via the canonical active-workspace algorithm), add a decision to the dossier. If not, print the decision entry to chat.
 
 **Write a decision log entry when any of these are true:**
 - The fix is in a different module than the symptom (symptom was in the API handler; fix was in the data mapper two layers down).
@@ -144,17 +144,23 @@ If a `.claude-plans/<active-dir>/` workspace is active (resolved via the canonic
 - The bug was masked by a prior workaround that had to be unwound.
 - A previously trusted assumption turned out to be wrong (e.g., "this value is always an integer" — it wasn't).
 
-The entry follows the same ADR format as blueprint's `decisions.md`:
+The entry is an `architectural` decision (`<workspace>/.dossier/GUIDE.md` § Decisions), added with `node <workspace>/.dossier/dossier.mjs add <workspace>/dossier.json decisions @<file>`:
 
-```markdown
-## YYYY-MM-DD — Root cause: <short title>
-**Symptom:** <what failed and where>
-**Root cause:** <what actually caused it>
-**Fix:** <what changed and why that addresses the cause>
-**Alternatives rejected:** <any fix approach considered and discarded>
-**Why non-obvious:** <why this wouldn't be found by reading the error alone>
-**Caller:** <skill that invoked debug-loop, or "chat" if invoked directly>
+```json
+{
+  "id": "d-rootcause-<short-name>",
+  "kind": "architectural",
+  "phase": "execution",
+  "title": "Root cause: <short title>",
+  "decision": "<what changed, and why that addresses the cause>",
+  "why": "<symptom: what failed and where>\n\n<root cause>\n\n<why this would not be found by reading the error alone>",
+  "alternatives": [{ "option": "<a fix considered>", "rejected": "<why it was discarded>" }],
+  "relates": ["<task id, when called from execute-plan>"],
+  "status": "locked"
+}
 ```
+
+When the fix makes a plan task come out differently from how it was written, that is also a deviation: tell the caller (`execute-plan` records it), or when invoked from chat add it to `execution.deviations` yourself.
 
 If the failure was obvious (typo, missing import, obvious off-by-one), skip the log entry. The decisions log is for knowledge that would help a future reader understand why the code looks the way it does, not a running tally of every bug closed.
 
@@ -179,13 +185,13 @@ source:
   session_marker: "debug-loop-<reproduction-symptom-slug>"
 ```
 
-knowledge-capture batches these in interactive mode (one prompt at session end) or queues them to `.claude-plans/<active>/open-questions.md` in auto mode. Do NOT prompt the user in this skill — knowledge-capture owns the user interaction. If `knowledge-capture` is not installed, print "if `knowledge-capture` were installed I'd propose saving this gotcha for next time" and continue.
+knowledge-capture batches these in interactive mode (one prompt at session end) or records them as pending `auto` decisions in the dossier in auto mode. Do NOT prompt the user in this skill — knowledge-capture owns the user interaction. If `knowledge-capture` is not installed, print "if `knowledge-capture` were installed I'd propose saving this gotcha for next time" and continue.
 
 ## Termination conditions
 
 **Success:** root cause confirmed, fix applied, Phase 6 verify passed, no `DEBUG-LOOP-TEMP` sentinels remain. The loop ends.
 
-**Out-of-scope cause:** root cause is in a dependency, upstream service, or infrastructure layer the skill can't modify (see Upstream / out-of-scope causes). The loop ends with a handoff dossier.
+**Out-of-scope cause:** root cause is in a dependency, upstream service, or infrastructure layer the skill can't modify (see Upstream / out-of-scope causes). The loop ends with a handoff report.
 
 **Hypothesis exhaustion:** three hypothesis rounds without a confirmed root cause. The skill does not escalate to guessing. Instead, produce an exhaustion report:
 
@@ -218,7 +224,7 @@ When localization lands in a library, a dependency, or infrastructure that the s
 
 2. **Identify a safe workaround vs. an unsafe one.** A workaround is safe if it doesn't change observable behavior for end users, doesn't add tech debt that's hard to remove, and is clearly marked with a comment pointing at the upstream issue. An unsafe workaround is one that silently changes behavior or papers over a data integrity problem.
 
-3. **Produce the handoff dossier:**
+3. **Produce the handoff report:**
    - Exact version of the dependency where the bug appears
    - Minimal reproduction that doesn't involve your application code
    - Which version (if any) doesn't exhibit the bug (from `git blame` or changelog)
@@ -246,9 +252,9 @@ These are the default LLM debugging behaviors — each makes the failure harder 
 ## Composition
 
 - **Called by:** execute-plan (on task failure), ui-validation (on browser check failure), verify-before-done (on gate failure), ci-check-triage (on a real CI check failure), pr-review-triage (on a verify failure after applying a review fix). Each caller is responsible for passing the failure bundle (error output + what was being attempted + what changed) and a `caller=<skill-name>` parameter.
-- **Calls:** ui-validation (at end of Phase 6 if frontend code was modified and ui-validation is installed, passing `caller=debug-loop` — runs headed); `knowledge-capture` (Phase 7, when the conditions for proposing an entry are met, passing `caller=debug-loop`). When a decisions.md entry is written, print it in chat and note the file path so the user can open it.
-- **Reads:** `.claude-plans/<active-dir>/handoff.md` and `decisions.md` for repo context; the highest-N `plan.v*.md` for task scope; changed files via git diff.
-- **Writes:** `DEBUG-LOOP-TEMP` sentinels during hypothesis testing (removed before verify completes); decision log entry to `.claude-plans/<active-dir>/decisions.md` when applicable; exhaustion report to chat when terminating without resolution. Proposes (but does not write directly) `knowledge-capture` entries — that skill owns the user interaction.
+- **Calls:** ui-validation (at end of Phase 6 if frontend code was modified and ui-validation is installed, passing `caller=debug-loop` — runs headed); `knowledge-capture` (Phase 7, when the conditions for proposing an entry are met, passing `caller=debug-loop`). When a decision is added, print its title and id in chat.
+- **Reads:** the workspace dossier's `brief` and `decisions` for repo context; `plan.latest` for task scope; changed files via git diff.
+- **Writes:** `DEBUG-LOOP-TEMP` sentinels during hypothesis testing (removed before verify completes); a decision in the workspace dossier when applicable; exhaustion report to chat when terminating without resolution. Proposes (but does not write directly) `knowledge-capture` entries — that skill owns the user interaction.
 
 If a sibling is not installed: print a one-line notice ("if `ui-validation` were installed I'd run a browser check here") and continue. Cycle-guard via the standard `caller=<skill-name>` parameter; workspace resolution per the Active-workspace resolution section above.
 

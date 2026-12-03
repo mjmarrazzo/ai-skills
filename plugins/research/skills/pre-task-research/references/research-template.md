@@ -1,6 +1,6 @@
-# research.md Template
+# Research template
 
-The parent skill emits `research.md` using this exact structure. Section order is the source-priority order. Empty sections still render — they tell the next reader "we looked here and the well was dry".
+The parent skill emits the research digest using this exact structure. In a workspace each `##` section below becomes one `note` block of the dossier's Research tab (`SKILL.md` § Workspace resolution and output paths) and the header lines become the `research-run` block; ad-hoc, it is written as `research.md` exactly as shown. Section order is the source-priority order. Empty sections still render — they tell the next reader "we looked here and the well was dry".
 
 Total target: ≤250 lines. Per-section budgets below are upper bounds; sections may be shorter.
 

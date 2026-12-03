@@ -4,12 +4,12 @@ Grading rubric, edge cases, and resolve policy. SKILL.md carries the operational
 
 ## Grading rubric
 
-Each comment is graded against: (1) the diff hunk it points to, (2) the active workspace's current spec/plan (highest-N `spec.v*.md` / `plan.v*.md`) and `decisions.md`, (3) repo conventions (lint config, CONTRIBUTING.md, style guides). Pick one verdict:
+Each comment is graded against: (1) the diff hunk it points to, (2) the active workspace's dossier: `spec.latest`, `plan.latest`, `decisions` and `execution.deviations`, (3) repo conventions (lint config, CONTRIBUTING.md, style guides). Pick one verdict:
 
 | Verdict | When |
 |---|---|
 | **fix** | Real, mechanical issue visible in the diff: bug, typo, missing null check, dead code, security issue, perf regression, broken assertion, incorrect docstring. Patch ≤ ~30 lines, single-file or tightly coupled. |
-| **won't-fix: rejected by decisions** | Comment suggests an approach `decisions.md` explicitly considered and rejected. Cite the decision title. |
+| **won't-fix: rejected by decisions** | Comment suggests an approach the dossier's `decisions` explicitly considered and rejected. Cite the decision title. |
 | **won't-fix: false positive** | Comment misreads the code. Name what it got wrong concretely (variable, function, control flow). |
 | **won't-fix: style-only** | Pure style preference; no enforced lint rule or style guide for it. Trivial single-symbol renames can still be `fix`; broad renames are won't-fix. |
 | **won't-fix: out of scope** | Comment requests work beyond the PR's stated scope (new feature, refactor of untouched code). |
@@ -19,7 +19,7 @@ Each comment is graded against: (1) the diff hunk it points to, (2) the active w
 ### Edge cases
 
 - **Both style-only and false-positive** (e.g. rename request based on misreading): grade as `false positive` — more informative rationale.
-- **Comment requests something the user explicitly opted into during blueprint discovery** (e.g. "we agreed to skip retries" in `handoff.md`): `won't-fix: rejected by decisions`, citing the handoff entry.
+- **Comment requests something the user explicitly opted into during blueprint discovery** (e.g. "we agreed to skip retries" in `brief.qa`): `won't-fix: rejected by decisions`, citing the brief entry.
 - **CodeRabbit-style top-level "walkthrough" or summary comments** (not actionable on any specific line): `answer` with no reply needed; mark "no action".
 
 ### Confidence tags

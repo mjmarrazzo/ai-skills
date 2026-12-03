@@ -76,13 +76,13 @@ Before declaring the feature done, scan the change for the canonical drift patte
 4. **Returning `null` / throwing a `ValidationError` from a domain function.** Use the binary `{ entity } | { errors }` result shape (or the language's idiomatic equivalent — sealed interface, discriminated union, two-value return). No third state.
 5. **Tests that mock the repository to test a business rule.** If a test for "reject email without `@`" requires a mock DB, the rule isn't in a pure function — it's in the handler. Refactor before writing more tests.
 
-When the active workspace is a blueprint workspace (resolved per "Active workspace resolution" below), append findings to `.claude-plans/<active>/decisions.md` as a short ADR-style entry. Otherwise surface them in chat directly. Do not write to ad-hoc result paths unless a structured artifact is genuinely needed.
+When the active workspace is a blueprint workspace (resolved per "Active workspace resolution" below), add each finding worth keeping to the workspace dossier as an `architectural` decision (`node <workspace>/.dossier/dossier.mjs add <workspace>/dossier.json decisions @<file>`; shape in `<workspace>/.dossier/GUIDE.md` § Decisions). Otherwise surface them in chat directly. Do not write to ad-hoc result paths unless a structured artifact is genuinely needed.
 
 ## Composition
 
 FDM is a discipline, not an orchestrator — it doesn't fan out to other skills. It composes by being applied **inside** other workflows:
 
-- **With `blueprint`:** when blueprint is drafting the spec's (`spec.v*.md`) architecture section or the plan's (`plan.v*.md`) task breakdown, apply FDM's shape to the proposed module decomposition. The spec's "data model" and "contracts" sections should already think in domain-function / handler / repository terms. If blueprint isn't installed, FDM still works standalone — just apply it directly when implementing.
+- **With `blueprint`:** when blueprint is drafting the dossier's `spec` blocks or the `plan` task breakdown, apply FDM's shape to the proposed module decomposition. The foundation's entities and the spec's `contracts` should already think in domain-function / handler / repository terms. If blueprint isn't installed, FDM still works standalone — just apply it directly when implementing.
 - **With `execute-plan`:** if a plan task says "implement endpoint X", apply FDM's 3-file shape inside that task. Write the domain tests as part of the same task (TDD style) so the verify-before-done gate is meaningful.
 - **With `verify-before-done`:** FDM-shaped code has fast, mock-free domain tests that should run in the `tests` check class. Slow integration / E2E tests run separately. If domain tests are slow, something is wrong — probably I/O has leaked in.
 
@@ -92,15 +92,15 @@ FDM is a discipline, not an orchestrator — it doesn't fan out to other skills.
 
 ## Active workspace resolution
 
-When findings need to be logged durably (e.g. an anti-pattern was caught and re-fixing it warrants a decision-log entry), resolve the workspace and log findings to its `decisions.md`. If resolution lands in ad-hoc mode, surface findings in chat and don't write artifacts — FDM's outputs are code, not logs.
+When findings need to be logged durably (e.g. an anti-pattern was caught and re-fixing it warrants a decision-log entry), resolve the workspace and add the decision to its dossier. If resolution lands in ad-hoc mode, surface findings in chat and don't write artifacts — FDM's outputs are code, not logs.
 
 **Active-workspace resolution** (canonical, shared across all sibling skills):
 1. If the caller passes `WORKSPACE_PATH` (explicit absolute path), use it — no discovery.
 2. Otherwise enumerate `.claude-plans/*/` in the repo root (or cwd if not in a git repo).
-3. Filter to directories containing `plan.v*.md` or `spec.v*.md` (blueprint writes only versioned artifacts, never bare `plan.md`/`spec.md`). When a skill needs "the plan" or "the spec", use the highest-N version.
+3. Filter to directories containing a `dossier.json`. "The plan" and "the spec" are the newest revisions of its `plan` and `spec` sections; read parts of it with `node <workspace>/.dossier/dossier.mjs get <workspace>/dossier.json <path>` (`<workspace>/.dossier/GUIDE.md` is the reference).
 4. Exactly one match → use it.
 5. Multiple → prefer the one whose slug contains the current branch's ticket key (branch `MSP-7032/foo` → workspace with `MSP-7032` in slug).
-6. Still multiple → most recent by mtime of the newest `plan.v*.md` (fall back to dir mtime).
+6. Still multiple → most recent by mtime of `dossier.json`.
 7. Zero → ad-hoc mode, no workspace. Ad-hoc artifacts go under `./.claude-results/<YYYY-MM-DD-HHMMSS>/<skill-name>/` (gitignored).
 
 ## Anti-patterns specific to applying FDM via an LLM

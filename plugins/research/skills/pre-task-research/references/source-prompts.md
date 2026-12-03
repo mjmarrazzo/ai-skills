@@ -338,7 +338,7 @@ limit: 20
 since: <12-months-ago-iso-date>   # filters out [stale?]-marked entries; advisory only
 ```
 
-The skill returns a markdown digest already in the structured-record shape (per its read API contract). The parent renders the digest verbatim as section #1 of `research.md`. No validation regex needed — `knowledge-capture` owns its own format.
+The skill returns a markdown digest already in the structured-record shape (per its read API contract). The parent renders the digest verbatim as section #1 of the research output. No validation regex needed — `knowledge-capture` owns its own format.
 
 If `knowledge-capture` is not installed, section header still renders with:
 
@@ -371,6 +371,6 @@ Never mid-line truncate. Mid-line truncation breaks URLs and produces garbage ci
 | `none` | any | render `_none found_` in section body |
 | `auth-error: <message>` | Confluence, JIRA, gh | render `_skipped: <message>_`; surface actionable line to user |
 | `gh-unavailable` | merged-PRs | dispatch commits-fallback subagent; change section heading |
-| `tool-unavailable` | AWS docs, MS Learn | omit section silently; log to open-questions.md in auto mode |
+| `tool-unavailable` | AWS docs, MS Learn | omit section silently; note it in the auto-mode decision |
 | `_[truncated: time budget]_` | any | append to validated partial; continue assembly |
 | `_[truncated: kept N of M items]_` | any | parent-emitted when record count exceeds <N> |

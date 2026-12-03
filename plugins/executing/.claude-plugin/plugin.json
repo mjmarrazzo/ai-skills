@@ -1,7 +1,7 @@
 {
   "name": "executing",
-  "version": "0.1.0",
-  "description": "Executing phase — execute-plan, isolated-work. Task-by-task plan execution with resume, optionally sandboxed in a git worktree.",
+  "version": "0.2.0",
+  "description": "Executing phase \u2014 execute-plan, isolated-work. Task-by-task plan execution with resume, optionally sandboxed in a git worktree.",
   "author": {
     "name": "mjmarrazzo"
   }

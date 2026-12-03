@@ -1,7 +1,7 @@
 {
   "name": "research",
-  "version": "0.1.0",
-  "description": "Research & knowledge phase — pre-task-research, knowledge-capture, tech-brief. Parallel research fan-out, per-repo knowledge memory, and durable cross-project tech briefs.",
+  "version": "0.2.0",
+  "description": "Research & knowledge phase \u2014 pre-task-research, knowledge-capture, tech-brief. Parallel research fan-out, per-repo knowledge memory, and durable cross-project tech briefs.",
   "author": {
     "name": "mjmarrazzo"
   }

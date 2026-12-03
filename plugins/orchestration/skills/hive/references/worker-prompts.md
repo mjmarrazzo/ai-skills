@@ -10,9 +10,9 @@ Every drafting worker (discovery, spec, plan, direct-tier implementer/reviewer, 
 GOAL: <one line — what this artifact/change accomplishes>
 DECISIONS: <3-5 bullets — choices made unaided, each one line>
 EYES-ON: <bullets — what the worker wants the human to check; "nothing" if genuinely none>
-PATH: <absolute path to the artifact, or the commit range for the direct tier>
+PATH: <absolute path to dossier.json, or the commit range for the direct tier>
 STATUS: OK | CHECKPOINT | NEEDS_CONTEXT | NEEDS_UPSIZE | BLOCKED
-LINES: <line count of the artifact; omit for the direct tier>
+SECTION: <brief | foundation v<N> | spec v<N> | plan v<N>, with its block count; omit for the direct tier>
 ```
 
 `GOAL`, `DECISIONS`, `EYES-ON`, `PATH` are required. `STATUS` defaults to `OK` when absent. Hard budget: **20 lines total**, one line per bullet, no nested bullets, no prose paragraphs. A worker that needs more than 20 lines has failed to decide something — that belongs in `EYES-ON` as a question, not a longer report.
@@ -29,7 +29,7 @@ STATUS: OK | CHECKPOINT | NEEDS_CONTEXT | NEEDS_UPSIZE | BLOCKED
 
 | value | means | extra required lines |
 |---|---|---|
-| `OK` | phase complete, artifact on disk. Default when `STATUS` is absent. | — |
+| `OK` | phase complete, section written to the dossier. Default when `STATUS` is absent. | — |
 | `CHECKPOINT` | a task boundary was reached and checkpoint policy says stop. Not a question, not a failure. | `TASK: <id/name>` · `DIFFSTAT: <git diff --stat one-liner>` · `VERIFY: <pass/fail + command>` |
 | `NEEDS_CONTEXT` | a fact is missing; the worker stopped rather than guess. | `QUESTION:` · `DEFAULT:` · `IMPACT:` |
 | `NEEDS_UPSIZE` | the plan is wrong about the shape of the work. | one-line reason on the `STATUS` line |
@@ -50,7 +50,7 @@ IMPACT: <what changes if the answer differs>
 
 Resolution, by oversight level:
 - `every step` / `plan check` (pre-plan-gate) → hive raises one `AskUserQuestion`, then `SendMessage`s the answer to the same worker.
-- `auto` → hive answers with the worker's own `DEFAULT` unless `IMPACT` names a halt condition, logs the call to `open-questions.md`, and resumes the worker.
+- `auto` → hive answers with the worker's own `DEFAULT` unless `IMPACT` names a halt condition, records the call as an `auto` decision in the dossier, and resumes the worker.
 
 Both invariants hold at every oversight level: **the worker never redoes completed work**, and **hive never re-dispatches a fresh worker for a `NEEDS_CONTEXT`.** Cap: **three round-trips per worker per phase**; a fourth is treated as `BLOCKED` and surfaces. All four lines sit inside the 20-line report budget.
 
@@ -84,15 +84,15 @@ Gather facts only — do not choose a tier; that judgment stays with the orchest
 ```text
 You are the discovery-recon stage of a hive run. caller=hive, mode=auto, phase=discovery, recon_only=true, WORKSPACE_PATH=<abs>.
 
-Invoke the `blueprint` skill with these parameters. It will run Phase 1 steps 1-6 (recon, knowledge-capture, tech-brief, pre-task-research, visual-digest) and skip the questionnaire and handoff.md. Return ONLY the recon digest and artifact paths blueprint gives you — nothing else. You may end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) instead of guessing; you will be resumed by message.
+Invoke the `blueprint` skill with these parameters. It will run Phase 1 steps 1-6 (recon, knowledge-capture, tech-brief, pre-task-research, visual-digest) and skip the questionnaire and the brief. Return ONLY the recon digest and artifact paths blueprint gives you — nothing else. You may end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) instead of guessing; you will be resumed by message.
 ```
 
-### `handoff.md` writer
+### Brief writer
 
-`model: sonnet`. Runs inline (part of the discovery questionnaire), fed the recon digest plus the verbatim inline Q&A. Hive never writes `handoff.md` itself.
+`model: sonnet`. Dispatched after the inline questionnaire, fed the recon digest plus the verbatim inline Q&A. Hive never writes `brief` itself.
 
 ```text
-You are the handoff-writer stage of a hive run. caller=hive, mode=auto, WORKSPACE_PATH=<abs>.
+You are the brief-writer stage of a hive run. caller=hive, mode=auto, WORKSPACE_PATH=<abs>.
 
 # Recon digest (from discovery recon)
 <verbatim>
@@ -100,7 +100,7 @@ You are the handoff-writer stage of a hive run. caller=hive, mode=auto, WORKSPAC
 # Discovery Q&A (verbatim, asked and answered inline by hive)
 <verbatim>
 
-Write handoff.md per blueprint's existing Phase 1 format. Do not re-run recon or re-ask questions — both are already done above. Return the fixed-shape report only.
+Write the `brief` section of <WORKSPACE_PATH>/dossier.json per blueprint's Phase 1 step 9 and its references/brief.md; the commands are in <WORKSPACE_PATH>/.dossier/GUIDE.md. Fill in brief.foundations. Do not re-run recon or re-ask questions — both are already done above. Return the fixed-shape report only.
 ```
 
 ### Full discovery
@@ -110,22 +110,22 @@ Write handoff.md per blueprint's existing Phase 1 format. Do not re-run recon or
 ```text
 You are the discovery stage of a hive run. caller=hive, mode=auto, phase=discovery, WORKSPACE_PATH=<abs>.
 
-Invoke the `blueprint` skill with these parameters against this work item: <task_ref + detail>. Run Phase 1 in full, including the questionnaire — ask via STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) rather than guessing; you will be resumed by message with the answer, never re-dispatched fresh. Write handoff.md yourself. Return the fixed-shape report only.
+Invoke the `blueprint` skill with these parameters against this work item: <task_ref + detail>. Run Phase 1 in full, including the questionnaire — ask via STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) rather than guessing; you will be resumed by message with the answer, never re-dispatched fresh. Write the dossier's `brief` yourself. Return the fixed-shape report only.
 ```
 
 ### Foundation stage
 
-`model: opus`. Dispatched only when `handoff.md`'s `**Foundations:**` line is not `none`. Blueprint runs its own drafter (opus) and independent reviewer (opus) inside this phase.
+`model: opus`. Dispatched only when the dossier's `brief.foundations.kinds` is not empty. Blueprint runs its own drafter (opus) and independent reviewer (opus) inside this phase.
 
 ```text
 You are the foundation stage of a hive run. caller=hive, mode=auto, phase=foundation, WORKSPACE_PATH=<abs>.
 
-Invoke the `blueprint` skill with these parameters. Run Phase 1b + Phase 1c (foundation draft, independent review, reconcile), write foundation.v<N>.md, and stop. Put the reviewer's verdict line first in EYES-ON. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT); you will be resumed by message, not re-dispatched. Return the fixed-shape report only.
+Invoke the `blueprint` skill with these parameters. Run Phase 1b + Phase 1c (foundation draft, independent review, reconcile), write the dossier's `foundation` section, and stop. Put the reviewer's verdict line first in EYES-ON. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT); you will be resumed by message, not re-dispatched. Return the fixed-shape report only.
 ```
 
 ### Brief discipline
 
-Hive passes the user's request and the workspace through unchanged. It does not add its own framing about size, proportion or cost to any drafting or review prompt. Phrases like "keep it proportionate for a spike" or "say which foreign keys are worth their extra reads" read to a drafter as permission to weaken the model, and the reviewer then checks a weakened model for internal consistency. Scope is already in `handoff.md`; rigor is not negotiable by brief.
+Hive passes the user's request and the workspace through unchanged. It does not add its own framing about size, proportion or cost to any drafting or review prompt. Phrases like "keep it proportionate for a spike" or "say which foreign keys are worth their extra reads" read to a drafter as permission to weaken the model, and the reviewer then checks a weakened model for internal consistency. Scope is already in the dossier's `brief`; rigor is not negotiable by prompt.
 
 ### Spec drafter
 
@@ -134,7 +134,7 @@ Hive passes the user's request and the workspace through unchanged. It does not 
 ```text
 You are the spec stage of a hive run. caller=hive, mode=auto, phase=spec, WORKSPACE_PATH=<abs>.
 
-Invoke the `blueprint` skill with these parameters. Run Phase 2 + Phase 3 (draft + review + reconcile), write spec.v<N>.md, and stop — do not advance to planning. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) instead of guessing; you will be resumed by message with the answer, keeping this context. Return the fixed-shape report only.
+Invoke the `blueprint` skill with these parameters. Run Phase 2 + Phase 3 (draft + review + reconcile), write the dossier's `spec` section, and stop — do not advance to planning. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) instead of guessing; you will be resumed by message with the answer, keeping this context. Return the fixed-shape report only.
 ```
 
 ### Plan drafter
@@ -144,7 +144,7 @@ Invoke the `blueprint` skill with these parameters. Run Phase 2 + Phase 3 (draft
 ```text
 You are the plan stage of a hive run. caller=hive, mode=auto, phase=plan, WORKSPACE_PATH=<abs>.
 
-Invoke the `blueprint` skill with these parameters. Run Phase 5 + Phase 5b (draft + review + reconcile), write plan.v<N>.md, and stop. If no spec.v*.md exists in the workspace (plan-only tier), ground in handoff.md plus the repo instead. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT); you will be resumed by message, not re-dispatched. Return the fixed-shape report only.
+Invoke the `blueprint` skill with these parameters. Run Phase 5 + Phase 5b (draft + review + reconcile), write the dossier's `plan` section, and stop. If the dossier has no `spec` (plan-only tier), ground in its `brief` plus the repo instead. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT); you will be resumed by message, not re-dispatched. Return the fixed-shape report only.
 ```
 
 ### Direct-tier implementer
@@ -199,7 +199,7 @@ Output exactly one of: ACCEPT / CHANGES_REQUESTED (bulleted, specific, file:line
 ```text
 You are the execution stage of a hive run. caller=hive, mode=auto, WORKSPACE_PATH=<abs>.
 
-Invoke `execute-plan` with these parameters against plan.v<N>.md. Read `oversight` from .pipeline.json for your checkpoint policy. Hand failures to debug-loop per your own caps; call verify-before-done at the end. If a task needs a design change the plan doesn't authorize, return STATUS: NEEDS_UPSIZE with a one-line reason rather than forcing a fix. At a CHECKPOINT boundary, return STATUS: CHECKPOINT (TASK/DIFFSTAT/VERIFY); you will be resumed by message with go/stop, not re-dispatched. Return the fixed-shape report only.
+Invoke `execute-plan` with these parameters against the current plan in <WORKSPACE_PATH>/dossier.json. Read `oversight` from .pipeline.json for your checkpoint policy. Hand failures to debug-loop per your own caps; call verify-before-done at the end. If a task needs a design change the plan doesn't authorize, return STATUS: NEEDS_UPSIZE with a one-line reason rather than forcing a fix. At a CHECKPOINT boundary, return STATUS: CHECKPOINT (TASK/DIFFSTAT/VERIFY); you will be resumed by message with go/stop, not re-dispatched. Return the fixed-shape report only.
 ```
 
 ### Sealed `finish-branch` phase worker
@@ -214,12 +214,10 @@ Invoke `finish-branch` with these parameters. Open a draft PR, watch CI, triage 
 
 ## Model selection per worker
 
-Verbatim from `spec.v1.md` § Model selection:
-
 | Worker | Model | Why |
 |---|---|---|
 | Triage (`Explore`) | `sonnet` | Fact-gathering; the judgment stays on the orchestrator |
-| Discovery / `handoff.md` writer | `sonnet` | Transcription of decided facts |
+| Discovery / brief writer | `sonnet` | Transcription of decided facts |
 | Foundation drafter | `opus` | Data model and contracts; most expensive to get wrong |
 | Foundation reviewer | `opus`, never shown the drafter's reasoning | Must derive invariants from the code independently and out-think the drafter |
 | Spec drafter | `opus` | The architecture document; hardest reasoning in the run |

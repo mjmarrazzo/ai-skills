@@ -1,6 +1,6 @@
 # read-api
 
-The single READ operation knowledge-capture exposes. Callers (`blueprint` Phase 1, `pre-task-research`) fold the output into their own artifacts (handoff.md, research.md).
+The single READ operation knowledge-capture exposes. Callers (`blueprint` Phase 1, `pre-task-research`) fold the output into their own artifacts (the dossier's `brief.known`, the research tab).
 
 This is a long-lived contract. Bumps to the digest shape require a `.schema.json` version bump.
 
@@ -124,9 +124,9 @@ Per-entry line shape:
 
 ## Folding into caller artifacts
 
-**blueprint Phase 1:** the digest is appended to `handoff.md` under "Known about this repo" as the next section after the goal and context blocks. If the digest is empty (no entries), the section is **omitted entirely**. Callers MUST NOT add an empty section header.
+**blueprint Phase 1:** each digest record becomes a `brief.known` entry (`text`, with the knowledge file as `source`). If the digest is empty (no entries), `known` is **left out entirely**.
 
-**pre-task-research:** the digest is the first section of `research.md` under "Local knowledge". Same empty-handling rule — omit the section if empty.
+**pre-task-research:** the digest is the first section of the research output under "Local knowledge". Same empty-handling rule — omit the section if empty.
 
 **Other callers:** treat the digest as opaque markdown. Don't reformat. Don't reorder sections. Don't truncate further (the limits already trimmed at the source).
 

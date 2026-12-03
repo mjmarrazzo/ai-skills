@@ -74,7 +74,7 @@ mode: interactive               # optional, default interactive
 | `kind` missing or not in enum | `"kind '<x>' not in enum; valid values: library, service, platform, tool"` |
 | Ecosystem not in enum | `"ecosystem '<x>' not in enum; valid values: <list>"` |
 | Required source (homepage + README + changelog) ALL fail | `"insufficient sources for an honest brief; install the library locally and provide a manual TL;DR via interactive prompt"` |
-| Body exceeds per-kind line cap after truncation pass | `"brief exceeded <N>-line cap after truncation; assembled body surfaced for manual review (or open-questions.md in auto mode)"` |
+| Body exceeds per-kind line cap after truncation pass | `"brief exceeded <N>-line cap after truncation; assembled body surfaced for manual review (or the deferral log in auto mode)"` |
 | `clobber=true` without `reason` | `"clobber=true requires reason; pass reason=<one-line explanation>"` |
 
 ## Intent 2: `research_new + clobber=true`
