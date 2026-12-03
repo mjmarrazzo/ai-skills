@@ -54,7 +54,7 @@ New, per workspace: `.claude-plans/<active>/hive.json`. Written atomically after
   "run_id": "2026-09-09T22:39:05Z",
   "tier": "full",
   "oversight": "plan check",
-  "phase": "triage | discovery | spec | plan | execute | verify | ship | done",
+  "phase": "triage | discovery | foundation | spec | plan | execute | verify | ship | done",
   "phase_status": "in_progress | complete | halted",
   "triage": { "...": "the estimate below, verbatim" },
   "upsizes": [
@@ -95,7 +95,8 @@ Fields are ` · `-separated `key=value` pairs after the timestamp and event kind
 └── <YYYY-MM-DD>-<slug>/              # plan-only and full tiers only
     ├── .pipeline.json                # EXTENDED — grant + tier (tier rewritable)
     ├── hive.json                     # NEW — run cursor, upsizes, resume prompt
-    ├── handoff.md                    # blueprint, unchanged
+    ├── handoff.md                    # blueprint; carries the **Foundations:** line hive greps
+    ├── foundation.v<N>.md            # blueprint phase=foundation; absent when Foundations is none
     ├── spec.v<N>.md                  # blueprint, unchanged; absent at plan-only tier
     ├── plan.v<N>.md                  # blueprint, unchanged
     ├── decisions.md                  # blueprint, unchanged
@@ -116,7 +117,7 @@ Invariants:
 Detection at entry, in order:
 
 1. Active workspace holds `.pipeline.json` with `"orchestrator": "hive"` → resume candidate.
-2. Read `hive.json` for `phase` / `phase_status`. **Cross-check against artifacts on disk, and trust the artifacts** — `hive.json` is a breadcrumb: `spec.v*.md` / `plan.v*.md` present → those phases landed; `progress.json` task states → how far execution got; `verify.json` with `commit_sha == HEAD` and `pass` → verify landed; `gh pr view --json url,isDraft,statusCheckRollup` → whether ship started or finished.
+2. Read `hive.json` for `phase` / `phase_status`. **Cross-check against artifacts on disk, and trust the artifacts** — `hive.json` is a breadcrumb: `foundation.v*.md` / `spec.v*.md` / `plan.v*.md` present → those phases landed (a `no foundation phase` entry in `decisions.md` also counts as landed); `progress.json` task states → how far execution got; `verify.json` with `commit_sha == HEAD` and `pass` → verify landed; `gh pr view --json url,isDraft,statusCheckRollup` → whether ship started or finished.
 3. Resume silently when the grant is still valid — same `task_ref`, same branch, `stop_at` unchanged — and note the resume in the final report. Otherwise confirm: *"found a partial hive run at `<workspace>`, tier `<t>`, last completed phase `<p>`; resume from `<next>`?"*
 
 Never re-run a completed phase: no re-planning over an existing plan, no re-executing `done` tasks, no second PR. **Verify is the sole exception — always re-run it on resume**, cheap and staleness-prone.

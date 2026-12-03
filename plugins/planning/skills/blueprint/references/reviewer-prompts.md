@@ -1,13 +1,14 @@
 # Reviewer prompts
 
-Blueprint reviews at **two gates**, and the two reviews have deliberately different lenses:
+Blueprint reviews at up to **three points**, and each review has a deliberately different lens:
 
 | Gate | Document | Lens |
 |---|---|---|
+| Phase 1c (after the foundation draft) | `foundation.v<N>.md` | **Does the model match what the code and domain guarantee?** Invariants, constraints, access patterns, contract consistency. Opus, independent of the drafter. |
 | Phase 3 (before the spec gate) | `spec.v<N>.md` | **Is this the right shape?** Architecture, blast radius, alternatives, failure-mode coverage. |
 | Phase 5b (before the plan gate) | `plan.v<N>.md` | **Does this shape get built correctly and completely?** Spec coverage, name consistency, missing traps, missed deletions, gate honesty. |
 
-**Default is one `sonnet` subagent per gate.** Two gates × one reviewer covers architecture *and* mechanism, which beats two reviewers double-covering architecture at one gate for roughly the same spend.
+**Default is one `sonnet` subagent per spec and plan gate.** The foundation review is the exception: it runs on `opus`, because a wrong model is the most expensive mistake in the run and the review has to out-think the drafter rather than check it for consistency. Two gates × one reviewer covers architecture *and* mechanism, which beats two reviewers double-covering architecture at one gate for roughly the same spend.
 
 Cross-family reviewers (codex, LM Studio) are an **opt-in escalation** for genuinely high-stakes work — irreversible migrations, auth/authz changes, anything with a blast radius past one service. See "Escalation reviewers" below.
 
@@ -34,6 +35,67 @@ Every reviewed document carries a one-line stamp in its review section, so a rea
 ```
 
 The last form must also be stated out loud at the gate. An unreviewed document is the human's call to accept, not the orchestrator's to hide.
+
+## Reviewer prompt — foundation review (opus subagent, independent)
+
+Dispatch via `Agent`, `subagent_type: general-purpose`, `model: opus`, at Phase 1c. Its lens: **does this model match what the code and the domain actually guarantee?**
+
+Independence is the point. Give the reviewer the foundation document, `handoff.md`'s Goal and Constraints, and the repo. Do **not** give it the drafter's fixed-shape report, `decisions.md`, or any brief wording about size or proportion. A reviewer that has read the drafter's reasoning tends to confirm it, and a reviewer told the work is "just a spike" tends to wave through the same shortcuts.
+
+```
+You are reviewing the foundation of an engineering change: its data model and/or
+external contracts. You did not write it and have not seen its author's reasoning.
+Your job is to find where it is wrong about what the domain guarantees.
+
+Inputs:
+- Foundation: <path to foundation.v<N>.md>
+- Goal and constraints: <path to handoff.md> (read its Goal and Constraints sections)
+- Repo root: <path>
+
+Work in this order. Do not read the foundation's invariants section until step 2.
+
+1. Derive the invariants yourself, from the code. Read the validation functions,
+   constructors, defaulting logic, the callers of every repository or client method,
+   and any value that is resolved or substituted at read time (an empty or sentinel
+   value that maps to a real record). Write your own list, file:line each.
+2. Diff your list against the foundation. Every invariant you found that the foundation
+   misses or weakens is a finding.
+3. Challenge the physical design:
+   - every nullable column or optional field: is absence really a legal domain state?
+   - every opaque document or blob column holding a collection: is any element queried,
+     referenced, constrained or updated on its own? If so it needs its own table or item.
+   - every relationship without an enforced constraint: is the stated reason true for
+     this store? (Check which operations actually pay for enforcement.)
+   - every index: which access pattern does it serve? Every access pattern: which key or
+     index serves it?
+   - every repository or client method in the code: is it in the access-pattern table?
+4. For contracts: does each operation map to an access pattern? Is tenant or ownership
+   scoping guaranteed by construction? Are errors, pagination and idempotency decided
+   once and applied everywhere?
+
+Scope is not your concern. A spike or small change may cover fewer entities, but whatever
+it covers must be modeled correctly. Do not accept "it's only a spike" as a reason for a
+weaker model.
+
+Report under 700 words:
+
+## Missed or weakened invariants
+Each: the invariant, its source (file:line), what the foundation says instead, the fix.
+
+## Physical-design challenges
+Each: the column / relationship / index, the problem, the fix.
+
+## Access-pattern gaps
+Methods or operations missing from the table; patterns no key serves; indexes no pattern uses.
+
+## Verdict
+One line: SOUND / SOUND WITH FIXES (n findings) / UNSOUND (why). This line is relayed to
+the human verbatim.
+
+If the foundation is right, say so plainly. Do not manufacture findings.
+```
+
+Reconcile as for the spec (see Reconciliation below): apply valid findings to `foundation.v<N>.md` in place, write the provenance stamp, and log disagreements in `decisions.md`. The verdict line goes into the document's at-a-glance `**Review:**` line **as the reviewer wrote it**, with "→ fixed" appended to each finding that was applied. An `UNSOUND` verdict that reconciliation did not fully resolve goes into `EYES-ON`.
 
 ## Reviewer prompt — spec review (sonnet subagent)
 
@@ -88,6 +150,7 @@ change the spec describes.
 Inputs:
 - Plan: <path to plan.v<N>.md>
 - Spec (the approved contract): <path to spec.v<N>.md>
+- Foundation (data model / contracts, if present): <path to foundation.v<N>.md>
 - Repo root: <path>
 
 The plan deliberately does NOT contain finished code — it carries intent, contracts,
@@ -103,7 +166,10 @@ Report under 700 words, in this structure:
 
 ## Coverage gaps
 Spec sections with no task implementing them, or tasks that only partially deliver one.
-Cite the spec section and say which task should own it.
+Cite the spec section and say which task should own it. If a foundation.v<N>.md exists
+in the workspace, also check that every table, constraint, index, endpoint and event it
+defines has a task, and that schema and migration tasks come before the code that
+depends on them.
 
 ## Executability failures
 Places a literal executor would get stuck, guess, or do the wrong thing: a Contract naming

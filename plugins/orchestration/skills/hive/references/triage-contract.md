@@ -14,6 +14,7 @@ One `Explore` subagent, `model: sonnet`, read-only. Give it the user's request v
   "new_external_contract": false,
   "migration": false,
   "cross_cutting": ["auth"],
+  "foundations": ["persistent data"],
   "fan_in": "low | medium | high",
   "unfamiliar_area": false,
   "ambiguity": "low | medium | high",
@@ -24,6 +25,7 @@ One `Explore` subagent, `model: sonnet`, read-only. Give it the user's request v
 ## Field semantics
 
 - **`cross_cutting`** — list drawn from: auth/authz, billing/payments, session/token/crypto/secrets, migrations, root config, shared infrastructure, widely-imported shared module. Empty when none apply.
+- **`foundations`** — kinds the change adds or alters, from: persistent data, external contract, event schema, file/config format, library interface. Empty when the change stays inside existing schemas and contracts. A port to a new store counts as persistent data even if no field changes.
 - **`ambiguity`** — about the *request*, not the code. `low` = one obvious correct change. `medium` = a real choice the user hasn't made. `high` = the goal itself is underspecified.
 
 ## `fan_in` procedure
@@ -41,8 +43,10 @@ Blast radius, which file count does not carry. Grep importers and references of 
 | Condition | Tier |
 |---|---|
 | Any of: `new_infra`, `new_external_contract`, `migration`, non-empty `cross_cutting`, `ambiguity == "high"`, `files_likely_touched > 10` | `full` |
-| None of the above **and** `files_likely_touched <= 2` **and** `ambiguity == "low"` **and** `unfamiliar_area == false` | `direct` |
+| None of the above **and** `files_likely_touched <= 2` **and** `ambiguity == "low"` **and** `unfamiliar_area == false` **and** `foundations` empty | `direct` |
 | Anything else | `plan-only` |
+
+A non-empty `foundations` on an otherwise-`direct` shape lands at `plan-only`, so the change gets a foundation phase: a two-file diff that adds a column still decides a schema.
 
 `ambiguity == "medium"` on an otherwise-`direct` shape lands at `plan-only` — ambiguity is the cheapest thing to be wrong about, and a plan is where a wrong assumption gets caught for free.
 

@@ -223,7 +223,7 @@ Loading the spec, `handoff.md`, and `decisions.md` into every subagent prompt co
 
 **Build digests once at skill init, reuse across tasks:**
 
-1. **Spec digest** (~500 tokens) — goal, contracts/interfaces, data model bullet list, error-handling policy, file map. Strip prose. Drafter gets this; reviewer does not.
+1. **Spec digest** (~500 tokens) — goal, contracts/interfaces, data model bullet list, error-handling policy, file map. Strip prose. When `foundation.v*.md` exists (highest N), take the contracts and data model from it, including tables, constraints, indexes and invariants, because the spec only points at it. Drafter gets this; reviewer does not.
 2. **Handoff digest** (~300 tokens) — constraints + open-questions-resolved only. Drop the discovery narrative.
 3. **Per-task file context** — read the files the task touches **at task start** (not at init — they may have changed). Include only the line ranges named in the task's `Files` section.
 

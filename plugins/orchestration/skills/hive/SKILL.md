@@ -1,6 +1,6 @@
 ---
 name: hive
-description: Use this skill whenever the user requests substantive engineering work — a new feature, a refactor that touches multiple files, an integration, an architectural change, a migration, or anything multi-step or ambiguous. Also trigger on explicit orchestration phrases — "hive this", "take this issue to a PR", "run the whole pipeline", "drive this end to end", "ship it end to end", "auto ship this". Hive sizes the work, picks a depth tier (direct change / plan-only / full spec+plan), asks once how much oversight you want (every step / plan check / auto), then drives lean workers through blueprint → execute-plan → verify-before-done → finish-branch, stopping at a ready-for-review PR. It NEVER merges. Do NOT trigger for single-phase asks the user has already named — "execute the plan" is `execute-plan`, "open the PR" is `finish-branch`, "this is broken" is `debug-loop`, "review this PR" is `code-review`, and an explicit "/blueprint" or "plan this with me interactively" is `blueprint`. Skip if the user explicitly opts out ("just do it", "quick fix", "no plan needed") or the task is a single trivial edit (one-line change, rename, typo).
+description: Use this skill whenever the user requests substantive engineering work — a new feature, a refactor that touches multiple files, an integration, an architectural change, a migration, or anything multi-step or ambiguous. Also trigger on explicit orchestration phrases — "hive this", "take this issue to a PR", "run the whole pipeline", "drive this end to end", "ship it end to end", "auto ship this". Hive sizes the work, picks a depth tier (direct change / plan-only / full spec+plan, with the data model and contracts settled first), asks once how much oversight you want (every step / plan check / auto), then drives lean workers through blueprint → execute-plan → verify-before-done → finish-branch, stopping at a ready-for-review PR. It NEVER merges. Do NOT trigger for single-phase asks the user has already named — "execute the plan" is `execute-plan`, "open the PR" is `finish-branch`, "this is broken" is `debug-loop`, "review this PR" is `code-review`, and an explicit "/blueprint" or "plan this with me interactively" is `blueprint`. Skip if the user explicitly opts out ("just do it", "quick fix", "no plan needed") or the task is a single trivial edit (one-line change, rename, typo).
 ---
 
 # hive
@@ -32,8 +32,10 @@ Hive writes `"mode": "auto"` into `.pipeline.json` **only when `oversight == "au
 | Tier | Sequence | When |
 |---|---|---|
 | `direct` | one implementer + one reviewer + a run-log line. No workspace, no spec, no plan. | ≤2 files, unambiguous, nothing cross-cutting |
-| `plan-only` | discovery → plan → execute | multi-file but well understood; no spec needed |
-| `full` | discovery → spec → gate → plan → gate → execute | new infra/contracts, migrations, auth/billing, or ambiguous |
+| `plan-only` | discovery → foundation → plan → execute | multi-file but well understood; no spec needed |
+| `full` | discovery → foundation → spec → gate → plan → gate → execute | new infra/contracts, migrations, auth/billing, or ambiguous |
+
+**Foundation** runs in both `plan-only` and `full` whenever `handoff.md`'s `**Foundations:**` line is anything but `none` (read that one line with `grep`; it is an artifact, so the relay rule holds). It settles the data model, access patterns and external contracts before any technical design, and gets an independent opus review. Missing line → run it; skipping a needed foundation is the costlier mistake.
 
 **`direct`:**
 
@@ -45,9 +47,9 @@ Hive writes `"mode": "auto"` into `.pipeline.json` **only when `oversight == "au
 
 The reviewer is **not** optional at this tier. `direct` has no spec gate, no plan gate, and no per-task review — the reviewer is the only check between a sonnet worker and a commit.
 
-**`plan-only`:** `blueprint phase=discovery` → `blueprint phase=plan` (runs Phase 5b internally) → `execute-plan`. No spec, no spec gate; the plan is the contract.
+**`plan-only`:** `blueprint phase=discovery` → `blueprint phase=foundation` (when present) → `blueprint phase=plan` (runs Phase 5b internally) → `execute-plan`. No spec, no spec gate; the foundation and plan are the contract.
 
-**`full`:** `blueprint phase=discovery` → `blueprint phase=spec` → spec gate → `blueprint phase=plan` → plan gate → `execute-plan`.
+**`full`:** `blueprint phase=discovery` → `blueprint phase=foundation` (when present) → `blueprint phase=spec` → spec gate → `blueprint phase=plan` → plan gate → `execute-plan`.
 
 All three converge on verify gate → terminus. Triage fields, the `fan_in` procedure, the tier-mapping heuristic and its thresholds, user overrides, and the unparseable-output rule: `references/triage-contract.md`. Size from the estimate, never by feel.
 
@@ -59,12 +61,15 @@ All three converge on verify gate → terminus. Triage fields, the `fan_in` proc
 | `mode=auto` in a sealed worker's prompt | yes | yes | yes |
 | Tier/oversight ask | yes | yes | yes |
 | Discovery | **split** — `phase=discovery, recon_only=true` in a sonnet worker; the structured and free-form questions inline; a second sonnet worker writes `handoff.md` | one sealed worker, `mode=auto`, assumptions logged to `open-questions.md` | same as `plan check` |
+| Foundation check-in | hive relays and waits | **surface, don't stop** | **surface, don't stop** |
 | Spec gate (`full`) | hive relays the TL;DR and waits | skipped; logged to `open-questions.md` | skipped; logged |
 | Plan gate | hive relays and waits | **the one pause** — hive relays and waits | skipped; logged |
 | Execute-plan | **sealed worker**, `per-task` checkpoints | sealed worker, `on-failure-only` | sealed worker, `on-failure-only` |
 | `direct` tier | implementer **stages, does not commit**; hive shows the diff + reviewer verdict and pauses; commit on approval | implementer commits; hive commits through to verify | same as `plan check` |
 | Verify | inline read of `verify.json` + re-run on staleness | same | same |
 | Terminus | verify result + offer `finish-branch` (inline, interactive) | verify result + offer `finish-branch` (inline, interactive) | `finish-branch` sealed worker, `mode=auto` → ready-for-review PR |
+
+**Surface, don't stop** means: when the foundation worker returns, print one block (the reviewer's verdict line, then `GOAL` / `DECISIONS` / `EYES-ON` verbatim, then `PATH`), headed `Foundation landed. Not pausing; interrupt to push back.`, and continue straight into the next phase. The foundation is the decision most expensive to get wrong and the one a reviewer is least able to catch alone, so a human sees it at every oversight level without adding a stop the user declined. A pushback that arrives later is a revision (`blueprint phase=foundation revise=<reason>`), and phases built on the old version are re-run.
 
 Two consequences:
 
@@ -154,7 +159,7 @@ Dispatch prompts, per-worker model table, and the sealed-mode preamble: `referen
 - Set `model` **explicitly on every single dispatch**. Omitting it inherits the parent model, and the parent may be Fable — an omission is a violation, not a neutral default.
 - **Never Fable, for any worker, ever** — including when the user is running Fable as the orchestrator.
 - `sonnet` by default, including for the triage `Explore` worker, the discovery/`handoff.md` writers, and the sealed `execute-plan` / `finish-branch` phase workers — they orchestrate their own sub-workers, so the phase shell needs no depth.
-- `opus` for the spec drafter, the plan drafter, and any `direct`-tier worker whose target paths hit execute-plan's sensitive-path set (auth/session/token/crypto/secret, migrations, root config).
+- `opus` for the foundation drafter **and** the foundation reviewer, the spec drafter, the plan drafter, and any `direct`-tier worker whose target paths hit execute-plan's sensitive-path set (auth/session/token/crypto/secret, migrations, root config).
 
 ## Composition and degradation
 
@@ -169,16 +174,17 @@ Dispatch prompts, per-worker model table, and the sealed-mode preamble: `referen
 
 Detection is the canonical two-path probe (`~/.claude/skills/<name>/SKILL.md` or `~/.claude/plugins/cache/**/skills/<name>/SKILL.md`), best-effort: if the probe misses, attempt the invocation and treat a routing failure as not-installed.
 
-Every dispatch carries `caller=hive`, plus as applicable `phase=<discovery|spec|plan|all>`, `recon_only=true`, `WORKSPACE_PATH=<abs>`, `PLAN_PATH=<abs>`, `mode=auto`, `oversight=<level>`. No phase skill calls back into hive, so there is no cycle.
+Every dispatch carries `caller=hive`, plus as applicable `phase=<discovery|foundation|spec|plan|all>`, `recon_only=true`, `WORKSPACE_PATH=<abs>`, `PLAN_PATH=<abs>`, `mode=auto`, `oversight=<level>`. No phase skill calls back into hive, so there is no cycle.
 
 ## Resume
 
-Detection at entry, in order: active workspace holds `.pipeline.json` with `"orchestrator": "hive"` → read `hive.json` for `phase` / `phase_status`, then **cross-check against artifacts on disk and trust the artifacts** (`spec.v*.md`, `plan.v*.md`, `progress.json` task states, `verify.json` with `commit_sha == HEAD`, `gh pr view`). Resume silently when the grant is still valid — same `task_ref`, same branch, `stop_at` unchanged — and note it in the final report; otherwise confirm the resume point. Never re-run a completed phase; **verify is the sole exception and is always re-run.** Details: `references/state-files.md`.
+Detection at entry, in order: active workspace holds `.pipeline.json` with `"orchestrator": "hive"` → read `hive.json` for `phase` / `phase_status`, then **cross-check against artifacts on disk and trust the artifacts** (`foundation.v*.md`, `spec.v*.md`, `plan.v*.md`, `progress.json` task states, `verify.json` with `commit_sha == HEAD`, `gh pr view`). Resume silently when the grant is still valid — same `task_ref`, same branch, `stop_at` unchanged — and note it in the final report; otherwise confirm the resume point. Never re-run a completed phase; **verify is the sole exception and is always re-run.** Details: `references/state-files.md`.
 
 ## Final report
 
 One message, at every oversight level:
 
+- **Foundation** — first line of the report: the verdict and the path to `foundation.v<N>.md`, or "no foundation: <reason>". It is the one artifact the user should open even when skipping the rest.
 - **What shipped** — tier used, tasks done, tasks blocked with notes, commit range, PR URL + state when finish-branch ran.
 - **Upsizes** — every one, with reason. This is how the user learns hive's sizing is drifting.
 - **Deferred decisions** — `open_questions_count` plus the path to `open-questions.md`; under `plan check` and `auto`, tell the user to skim it before merging.
@@ -191,6 +197,7 @@ One message, at every oversight level:
 - **Inferring the grant instead of writing it.** `.pipeline.json` on disk before any phase runs; prose is not a grant.
 - **Reading a worker's transcript back into hive.** Fixed-shape report and artifact paths only.
 - **Paraphrasing a worker's `EYES-ON` at a gate.** Relay it verbatim; the smoothing is where the doubt gets lost.
+- **Briefing workers to trade rigor for size.** Pass the request and handoff through; never add "keep it proportionate", "it's only a spike", or "say which constraints are worth their cost". Scope narrows what gets modeled, not how carefully.
 - **Sizing by feel instead of from the triage estimate.** The estimate is cheap and it is what the tier is auditable against.
 - **Re-asking after the entry question.** Log judgment calls to `open-questions.md`; per-gate prompts at `plan check` or `auto` are a broken promise.
 - **Sealing a phase that needs many rapid rounds.** Only the discovery questionnaire runs inline; everything else asks via `NEEDS_CONTEXT`.

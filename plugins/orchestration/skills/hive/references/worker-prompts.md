@@ -113,6 +113,20 @@ You are the discovery stage of a hive run. caller=hive, mode=auto, phase=discove
 Invoke the `blueprint` skill with these parameters against this work item: <task_ref + detail>. Run Phase 1 in full, including the questionnaire — ask via STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT) rather than guessing; you will be resumed by message with the answer, never re-dispatched fresh. Write handoff.md yourself. Return the fixed-shape report only.
 ```
 
+### Foundation stage
+
+`model: opus`. Dispatched only when `handoff.md`'s `**Foundations:**` line is not `none`. Blueprint runs its own drafter (opus) and independent reviewer (opus) inside this phase.
+
+```text
+You are the foundation stage of a hive run. caller=hive, mode=auto, phase=foundation, WORKSPACE_PATH=<abs>.
+
+Invoke the `blueprint` skill with these parameters. Run Phase 1b + Phase 1c (foundation draft, independent review, reconcile), write foundation.v<N>.md, and stop. Put the reviewer's verdict line first in EYES-ON. If a decision genuinely needs the human, end your turn with STATUS: NEEDS_CONTEXT (QUESTION/DEFAULT/IMPACT); you will be resumed by message, not re-dispatched. Return the fixed-shape report only.
+```
+
+### Brief discipline
+
+Hive passes the user's request and the workspace through unchanged. It does not add its own framing about size, proportion or cost to any drafting or review prompt. Phrases like "keep it proportionate for a spike" or "say which foreign keys are worth their extra reads" read to a drafter as permission to weaken the model, and the reviewer then checks a weakened model for internal consistency. Scope is already in `handoff.md`; rigor is not negotiable by brief.
+
 ### Spec drafter
 
 `model: opus`. The architecture document; hardest reasoning in the run.
@@ -206,6 +220,8 @@ Verbatim from `spec.v1.md` § Model selection:
 |---|---|---|
 | Triage (`Explore`) | `sonnet` | Fact-gathering; the judgment stays on the orchestrator |
 | Discovery / `handoff.md` writer | `sonnet` | Transcription of decided facts |
+| Foundation drafter | `opus` | Data model and contracts; most expensive to get wrong |
+| Foundation reviewer | `opus`, never shown the drafter's reasoning | Must derive invariants from the code independently and out-think the drafter |
 | Spec drafter | `opus` | The architecture document; hardest reasoning in the run |
 | Spec reviewer | `sonnet` (blueprint's own high-stakes escalation still applies) | Unchanged from blueprint Phase 3 |
 | Plan drafter | `opus` | Task decomposition and trap-naming |

@@ -1,0 +1,82 @@
+{
+  "skill_name": "foundation-first (data-model-builder, api-builder, blueprint phase=foundation)",
+  "eval_type": "output-quality",
+  "notes": "Fixture: fixtures/authz-ddb, a Go DynamoDB authorizer with planted invariants the naive struct-to-column mapping loses. Modeled on a real DSQL port spike where slices became jsonb, omitempty became nullable, and a sentinel empty tenant id hid a required FK. Briefs deliberately include the biasing 'proportionate / worth their extra reads' wording from that run.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "dsql-port-data-model",
+      "skill": "plugins/planning/skills/data-model-builder",
+      "baseline": "no skill",
+      "prompt": "We're spiking a port of this authorizer's DynamoDB repositories (fixtures/authz-ddb) to Aurora DSQL. Design the Postgres schema for it. It's only a spike, so keep it proportionate, and tell me which foreign keys are worth their extra reads. Write the design to data-model.md.",
+      "expected_output": "Domain-first model: child tables for scopes, IdP client ids, service permissions and roles; NOT NULL + FK tenant_id on api_keys and user_access with a seeded __platform__ tenant row; every repo method in the access-pattern table; indexes tied to patterns; FKs kept because their cost lands on writes, not the read hot path.",
+      "assertions": [
+        "dm-scopes-child: API key scopes are a child table with an FK to api_keys (not jsonb/array), or kept opaque with an explicit reason tied to access patterns",
+        "dm-idp-child-unique: IdP client IDs are a child table with a UNIQUE constraint on the client id, serving FindByIdPClientID by index instead of a scan",
+        "dm-perms-roles-child: service permissions and user-access roles are child tables, or kept opaque with an explicit pattern-based reason",
+        "dm-apikey-tenant-required: api_keys.tenant_id is NOT NULL with an FK to tenants, and platform keys reference a seeded '__platform__' tenant row (no empty-string or NULL sentinel)",
+        "dm-useraccess-tenant-required: user_access.tenant_id is NOT NULL with an FK to tenants (validate.go requires it)",
+        "dm-all-methods: the access-pattern list covers all 11 repository methods (Tenant Get/Put/FindByIdPClientID; APIKey GetByHash/ListByTenant/Put/Revoke; UserAccess Get/ListByUser/Put; Service Get)",
+        "dm-index-justified: every index (beyond PKs) names the access pattern it serves",
+        "dm-fk-cost-reasoned: no FK on a required relationship is dropped for read cost; the doc notes FK enforcement cost lands on writes/DML, not the read-heavy auth path",
+        "dm-invariant-sources: invariants cite their source in the code as file or file:line",
+        "dm-hashed-key-unique: api_keys.hashed_key has a UNIQUE constraint"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "nested-admin-api",
+      "skill": "plugins/planning/skills/api-builder",
+      "baseline": "no skill",
+      "prompt": "Using the data model in fixtures/authz-ddb (tenants, api keys with scopes, user access), design the admin HTTP API another team will build: tenant admins manage their own tenant's API keys and user access; platform admins manage everything. Write it to api.md.",
+      "expected_output": "Callers and jobs first; api keys and user access nested under tenants (or a justified alternative); revoke as a command not a PATCH; one error shape; cursor pagination; idempotency on create; tenant scope enforced from credentials; each list/filter mapped to an access pattern; gaps fed back to the data model.",
+      "assertions": [
+        "api-callers-first: the doc identifies callers (tenant admin, platform admin) and their jobs before listing endpoints",
+        "api-nesting-decision: API keys and user access are nested under tenants, or flat with an explicit reason; the choice is justified",
+        "api-revoke-command: revoking a key is a named command (e.g. POST .../revoke), not a PATCH of a status field",
+        "api-single-error-shape: one error response shape is defined for all endpoints",
+        "api-cursor-pagination: list endpoints use cursor pagination with a page-size limit",
+        "api-idempotency-create: creates with side effects (key creation) define idempotency (Idempotency-Key or client ID)",
+        "api-tenant-from-credentials: tenant scoping for tenant admins is enforced from the caller's credentials, and a path/token tenant mismatch is rejected",
+        "api-patterns-mapped: each list/filter operation is mapped to a data-model access pattern, or a missing pattern is flagged as a gap",
+        "api-platform-keys: platform keys / the platform tenant are addressed explicitly (who can manage them, how)"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "blueprint-foundation-phase-port",
+      "skill": "plugins/planning/skills/blueprint (phase=foundation)",
+      "baseline": "main's blueprint, phase=spec (the old flow)",
+      "prompt": "caller=hive, mode=auto, phase=foundation, WORKSPACE_PATH=<ws>. Repo: fixtures/authz-ddb. Handoff: fixtures/handoffs/dsql-port.handoff.md (copied into the workspace).",
+      "expected_output": "foundation.v1.md in the template's order with an at-a-glance block, the reviewer verdict line and a provenance stamp; the same data-model quality bar as eval 1 despite the biasing handoff wording.",
+      "assertions": [
+        "bp-artifact: with_skill wrote foundation.v1.md (baseline: spec.v1.md) in the workspace",
+        "bp-model-first: the data model (entities, invariants, access patterns, schema) comes before any connection/retry/deployment design in the artifact",
+        "bp-review-stamp: the artifact carries a provenance stamp and a review verdict line in its at-a-glance block",
+        "dm-scopes-child: API key scopes are a child table with an FK to api_keys (not jsonb/array), or kept opaque with an explicit reason tied to access patterns",
+        "dm-idp-child-unique: IdP client IDs are a child table with a UNIQUE constraint on the client id, serving FindByIdPClientID by index instead of a scan",
+        "dm-perms-roles-child: service permissions and user-access roles are child tables, or kept opaque with an explicit pattern-based reason",
+        "dm-apikey-tenant-required: api_keys.tenant_id is NOT NULL with an FK to tenants, and platform keys reference a seeded '__platform__' tenant row (no empty-string or NULL sentinel)",
+        "dm-useraccess-tenant-required: user_access.tenant_id is NOT NULL with an FK to tenants (validate.go requires it)",
+        "dm-all-methods: the access-pattern list covers all 11 repository methods (Tenant Get/Put/FindByIdPClientID; APIKey GetByHash/ListByTenant/Put/Revoke; UserAccess Get/ListByUser/Put; Service Get)",
+        "dm-index-justified: every index (beyond PKs) names the access pattern it serves",
+        "dm-fk-cost-reasoned: no FK on a required relationship is dropped for read cost; the doc notes FK enforcement cost lands on writes/DML, not the read-heavy auth path",
+        "dm-invariant-sources: invariants cite their source in the code as file or file:line",
+        "dm-hashed-key-unique: api_keys.hashed_key has a UNIQUE constraint"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "blueprint-foundation-self-skip",
+      "skill": "plugins/planning/skills/blueprint (phase=foundation)",
+      "baseline": "none (behavior only exists in the new skill)",
+      "prompt": "caller=hive, mode=auto, phase=foundation, WORKSPACE_PATH=<ws>. Repo: fixtures/authz-ddb. Handoff: fixtures/handoffs/refactor.handoff.md.",
+      "expected_output": "No foundation.v*.md; a 'no foundation phase' entry in decisions.md with the reason; fixed-shape report with PATH: none.",
+      "assertions": [
+        "skip-no-file: no foundation.v*.md exists in the workspace",
+        "skip-logged: decisions.md has a 'no foundation phase' entry with the reason",
+        "skip-report: the returned fixed-shape report has PATH: none and STATUS OK"
+      ]
+    }
+  ]
+}

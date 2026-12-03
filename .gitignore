@@ -16,3 +16,6 @@ triggering-workspace/
 
 # local-only LOC stats helper
 loc-stats.py
+
+# foundation-first eval workspace (skill-creator)
+foundation-workspace/
