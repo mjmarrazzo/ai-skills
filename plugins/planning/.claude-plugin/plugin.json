@@ -1,7 +1,7 @@
 {
   "name": "planning",
   "version": "0.1.0",
-  "description": "Planning phase — blueprint, data-model-builder, api-builder, draft-ticket. Discovery, foundation (data model and contracts) first, then spec and plan; handoff ticket drafting.",
+  "description": "Planning phase — blueprint, data-model-builder, api-builder. Discovery, foundation (data model and contracts) first, then spec and plan.",
   "author": {
     "name": "mjmarrazzo"
   }

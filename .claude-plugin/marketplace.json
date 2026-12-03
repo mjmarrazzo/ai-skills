@@ -16,7 +16,7 @@
     {
       "name": "planning",
       "source": "./plugins/planning",
-      "description": "Planning — blueprint, data-model-builder, api-builder, draft-ticket."
+      "description": "Planning — blueprint, data-model-builder, api-builder."
     },
     {
       "name": "executing",
@@ -36,7 +36,7 @@
     {
       "name": "toolkit",
       "source": "./plugins/toolkit",
-      "description": "Cross-cutting utilities — fdm."
+      "description": "Cross-cutting utilities — fdm, claude-usage."
     },
     {
       "name": "orchestration",
