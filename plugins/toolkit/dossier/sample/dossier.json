@@ -1,0 +1,861 @@
+{
+  "schema": "dossier/1",
+  "meta": {
+    "slug": "notification-preferences",
+    "title": "Notification preferences",
+    "ticket": "PROJ-4821",
+    "repo": "account-service, resident-web",
+    "branch": "PROJ-4821/notification-preferences",
+    "opened": "2026-11-24",
+    "updated": "2026-12-01",
+    "tier": "full",
+    "oversight": "auto",
+    "status": "needs-you"
+  },
+  "brief": {
+    "what": "Residents choose which notifications they get, per topic and per channel, from a new Preferences screen in their account.",
+    "why": "Today the only control is one global email opt-out, so residents who want fewer reminders turn off receipts too, and support fields the tickets.",
+    "constraints": [
+      { "text": "Receipts and security notices are always delivered; a resident cannot turn them off.", "source": "ticket acceptance criteria" },
+      { "text": "A resident who opted out of email before this ships stays opted out of every optional topic.", "source": "user, in discovery" },
+      { "text": "The send path may add at most 20 ms at p95.", "source": "notification-sender SLO" },
+      { "text": "No table scans; every read is a key lookup or a Query.", "source": "team data-access rule" }
+    ],
+    "outOfScope": [
+      { "text": "Push notifications", "why": "no mobile app consumer yet; the model leaves room for a third channel" },
+      { "text": "Tenant-level defaults per topic", "why": "product wants usage data from this release first" }
+    ],
+    "qa": [
+      { "q": "Are preferences per resident or per account?", "a": "Per resident. Two residents on one account can differ.", "implication": "The partition key is the resident id, not the account id." },
+      { "q": "What happens to the legacy `emailOptOut` flag?", "a": "Honor it during the transition, then remove it.", "implication": "Backfill is its own gated task; the flag is read until the backfill is confirmed." },
+      { "q": "Do tenants without an SMS provider show the SMS column?", "a": "Not discussed in discovery.", "implication": "Decided during execution; see the decision on hiding the SMS column." }
+    ],
+    "pointers": [
+      { "label": "Sender send path", "ref": "notification-sender/internal/send/send.go:40-112" },
+      { "label": "Existing opt-out read", "ref": "account-service/internal/profile/profile.go:88" }
+    ]
+  },
+
+  "foundation": {
+    "revisions": [
+      {
+        "v": 1,
+        "date": "2026-11-24",
+        "summary": "One new DynamoDB table keyed by resident, and two account-service operations over it.",
+        "hardestToChange": "The sort key shape `PREF#<topic>#<channel>`; reordering it later means rewriting every item.",
+        "riskiestInvariant": "Mandatory topics are never stored as opted out.",
+        "ruledOut": "Event schema: nothing is published. Library interface: no exported types change.",
+        "review": "sonnet reviewed, no blocking findings",
+        "blocks": [
+          {
+            "id": "ent-preference",
+            "type": "entity",
+            "name": "NotificationPreference",
+            "op": "add",
+            "store": "DynamoDB table `notification-preferences`",
+            "purpose": "One resident's choice for one topic on one channel. An absent item means the topic default applies.",
+            "fields": [
+              { "name": "pk", "type": "string", "note": "`RES#<residentId>`" },
+              { "name": "sk", "type": "string", "note": "`PREF#<topic>#<channel>`" },
+              { "name": "enabled", "type": "bool" },
+              { "name": "updatedAt", "type": "string (RFC 3339)" },
+              { "name": "updatedBy", "type": "string", "note": "resident id, or `backfill`" }
+            ],
+            "invariants": [
+              { "rule": "Mandatory topics (`receipt`, `security`) are never stored with `enabled = false`.", "source": "ticket acceptance criteria", "enforcedBy": "`prefs.Validate` before every write" },
+              { "rule": "`topic` and `channel` come from the fixed catalog.", "source": "design", "enforcedBy": "`prefs.Validate`; the API returns 400 on an unknown value" }
+            ]
+          },
+          {
+            "id": "access-patterns",
+            "type": "table",
+            "title": "Access patterns",
+            "columns": ["Pattern", "Operation", "Key", "Caller"],
+            "rows": [
+              ["All preferences for a resident", "Query", "`pk = RES#<id>`", "GET endpoint, sender"],
+              ["Write one preference", "PutItem", "`pk`, `sk`", "PUT endpoint"]
+            ]
+          },
+          {
+            "id": "contract-ops",
+            "type": "table",
+            "title": "Contract operations",
+            "columns": ["Operation", "Authz", "Access pattern", "Response"],
+            "rows": [
+              ["`GET /v1/residents/me/notification-preferences`", "resident session", "All preferences for a resident", "200 with the effective preference for every catalog topic"],
+              ["`PUT /v1/residents/me/notification-preferences`", "resident session", "Write one preference, per changed item", "204"]
+            ]
+          },
+          {
+            "id": "evolution",
+            "type": "note",
+            "title": "Evolution",
+            "body": "Adding a topic or channel is a catalog change with no migration: absent items fall back to the topic default.\n\nRenaming a topic is breaking. It ships as add-new, dual-read, backfill, remove-old."
+          }
+        ]
+      },
+      {
+        "v": 2,
+        "date": "2026-11-26",
+        "reason": "Spec review found a lost-update race in the whole-document PUT. The write became a per-preference PATCH guarded by a version.",
+        "summary": "One new DynamoDB table keyed by resident, and two account-service operations over it. Writes are per preference and version-checked.",
+        "hardestToChange": "The sort key shape `PREF#<topic>#<channel>`; reordering it later means rewriting every item.",
+        "riskiestInvariant": "Mandatory topics are never stored as opted out.",
+        "ruledOut": "Event schema: nothing is published. Library interface: no exported types change.",
+        "review": "sonnet reviewed, 1 finding fixed",
+        "blocks": [
+          {
+            "id": "ent-preference",
+            "type": "entity",
+            "name": "NotificationPreference",
+            "op": "add",
+            "store": "DynamoDB table `notification-preferences`",
+            "purpose": "One resident's choice for one topic on one channel. An absent item means the topic default applies.",
+            "fields": [
+              { "name": "pk", "type": "string", "note": "`RES#<residentId>`" },
+              { "name": "sk", "type": "string", "note": "`PREF#<topic>#<channel>`" },
+              { "name": "enabled", "type": "bool" },
+              { "name": "version", "type": "number", "note": "starts at 1, incremented on every write" },
+              { "name": "updatedAt", "type": "string (RFC 3339)" },
+              { "name": "updatedBy", "type": "string", "note": "resident id, or `backfill`" }
+            ],
+            "invariants": [
+              { "rule": "Mandatory topics (`receipt`, `security`) are never stored with `enabled = false`.", "source": "ticket acceptance criteria", "enforcedBy": "`prefs.Validate` before every write" },
+              { "rule": "`topic` and `channel` come from the fixed catalog.", "source": "design", "enforcedBy": "`prefs.Validate`; the API returns 400 on an unknown value" },
+              { "rule": "A write never overwrites a newer version.", "source": "spec review", "enforcedBy": "condition expression on `version`" }
+            ]
+          },
+          {
+            "id": "access-patterns",
+            "type": "table",
+            "title": "Access patterns",
+            "columns": ["Pattern", "Operation", "Key", "Caller"],
+            "rows": [
+              ["All preferences for a resident", "Query", "`pk = RES#<id>`", "GET endpoint, sender"],
+              ["Write one preference", "UpdateItem with a version condition", "`pk`, `sk`", "PATCH endpoint"]
+            ]
+          },
+          {
+            "id": "contract-ops",
+            "type": "table",
+            "title": "Contract operations",
+            "columns": ["Operation", "Authz", "Access pattern", "Response"],
+            "rows": [
+              ["`GET /v1/residents/me/notification-preferences`", "resident session", "All preferences for a resident", "200 with the effective preference for every catalog topic"],
+              ["`PATCH /v1/residents/me/notification-preferences/{topic}/{channel}`", "resident session", "Write one preference", "204, or 409 on a stale version"]
+            ]
+          },
+          {
+            "id": "evolution",
+            "type": "note",
+            "title": "Evolution",
+            "body": "Adding a topic or channel is a catalog change with no migration: absent items fall back to the topic default.\n\nRenaming a topic is breaking. It ships as add-new, dual-read, backfill, remove-old."
+          }
+        ]
+      }
+    ]
+  },
+
+  "spec": {
+    "revisions": [
+      {
+        "v": 1,
+        "date": "2026-11-25",
+        "summary": "A preferences table, two endpoints, a fan-out queue that pushes changes to the sender, and a Preferences screen.",
+        "verification": "Go unit and handler tests, a sender integration check against DynamoDB Local, and ui-validation screenshots of the new screen.",
+        "review": "sonnet reviewed, 2 findings open",
+        "veto": [
+          { "text": "A queue between account-service and the sender, to keep the sender off the preferences table.", "ref": "infra-fanout-queue" },
+          { "text": "A new table instead of attributes on the resident profile item.", "ref": "infra-prefs-table" }
+        ],
+        "blocks": [
+          {
+            "id": "infra-prefs-table",
+            "type": "change",
+            "area": "infra",
+            "op": "add",
+            "title": "DynamoDB table `notification-preferences`",
+            "summary": "On-demand table owned by account-service, with point-in-time recovery on. Shape is in the foundation.",
+            "refs": ["account-service/template.yaml"]
+          },
+          {
+            "id": "infra-fanout-queue",
+            "type": "change",
+            "area": "infra",
+            "op": "add",
+            "title": "SQS queue `preference-changed`",
+            "summary": "account-service publishes every preference change; the sender consumes it and keeps its own copy, so the send path never reads the preferences table.",
+            "details": "Standard queue with a dead-letter queue after 5 receives. Visibility timeout 60 s against a 30 s consumer timeout."
+          },
+          {
+            "id": "api-read-prefs",
+            "type": "change",
+            "area": "api",
+            "op": "add",
+            "title": "`GET /v1/residents/me/notification-preferences`",
+            "summary": "Returns the effective preference for every catalog topic and channel, with defaults filled in for anything not stored.",
+            "contracts": [
+              {
+                "title": "200 response",
+                "lang": "json",
+                "body": "{\n  \"preferences\": [\n    { \"topic\": \"payment-reminder\", \"channel\": \"email\", \"enabled\": true, \"mandatory\": false }\n  ]\n}"
+              }
+            ]
+          },
+          {
+            "id": "api-write-prefs",
+            "type": "change",
+            "area": "api",
+            "op": "add",
+            "title": "`PUT /v1/residents/me/notification-preferences`",
+            "summary": "Replaces the resident's whole preference document. Returns 204.",
+            "details": "Rejects the request with 400 if any mandatory topic is disabled."
+          },
+          {
+            "id": "sender-honors-prefs",
+            "type": "change",
+            "area": "api",
+            "op": "modify",
+            "title": "notification-sender honors preferences",
+            "summary": "Before sending, the sender checks its local copy of the resident's preferences, kept current by consuming `preference-changed`.",
+            "refs": ["notification-sender/internal/send/send.go:40-112"]
+          },
+          {
+            "id": "ui-prefs-screen",
+            "type": "change",
+            "area": "ui",
+            "op": "add",
+            "title": "Preferences screen",
+            "summary": "A topic-by-channel grid of switches under Account. Mandatory topics show a locked switch with the reason."
+          },
+          {
+            "id": "ui-account-nav",
+            "type": "change",
+            "area": "ui",
+            "op": "modify",
+            "title": "Account navigation",
+            "summary": "Adds a Notifications entry between Profile and Payment methods."
+          },
+          {
+            "id": "data-legacy-optout",
+            "type": "change",
+            "area": "data",
+            "op": "remove",
+            "title": "Legacy `emailOptOut` profile flag",
+            "summary": "Backfilled into per-topic preferences, then no longer read. The attribute itself is dropped in a later release."
+          },
+          {
+            "id": "config-flag",
+            "type": "change",
+            "area": "config",
+            "op": "add",
+            "title": "Feature flag `account.notificationPreferences`",
+            "summary": "Gates the screen and the nav entry per tenant. The sender honors stored preferences regardless of the flag."
+          },
+          {
+            "id": "behavior-edges",
+            "type": "behavior",
+            "title": "Edges and failures",
+            "cases": [
+              { "when": "The resident has no stored preferences", "then": "Every topic returns its catalog default." },
+              { "when": "A request disables a mandatory topic", "then": "400 with `code: mandatory_topic`; nothing is written." },
+              { "when": "Two tabs save at the same time", "then": "Last write wins." },
+              { "when": "The sender's copy is behind the queue", "then": "The notification is sent using the stale preference; the lag is bounded by the queue age alarm." }
+            ]
+          },
+          {
+            "id": "note-observability",
+            "type": "note",
+            "title": "Observability",
+            "body": "A counter `notifications.suppressed` tagged by topic and channel, emitted by the sender. No new dashboards; the existing sender dashboard gets one widget."
+          }
+        ]
+      },
+      {
+        "v": 2,
+        "date": "2026-11-26",
+        "reason": "Review dropped the fan-out queue (the sender reads preferences directly, behind a short cache) and replaced the whole-document PUT with a version-checked PATCH per preference.",
+        "summary": "A preferences table, two endpoints, a direct cached read in the sender, and a Preferences screen.",
+        "verification": "Go unit and handler tests, a sender integration check against DynamoDB Local, and ui-validation screenshots of the new screen.",
+        "review": "sonnet reviewed, findings resolved",
+        "veto": [
+          { "text": "The sender reads the preferences table directly, which couples it to account-service's table.", "ref": "sender-honors-prefs" },
+          { "text": "A new table instead of attributes on the resident profile item.", "ref": "infra-prefs-table" }
+        ],
+        "blocks": [
+          {
+            "id": "infra-prefs-table",
+            "type": "change",
+            "area": "infra",
+            "op": "add",
+            "title": "DynamoDB table `notification-preferences`",
+            "summary": "On-demand table owned by account-service, with point-in-time recovery on. Shape is in the foundation.",
+            "refs": ["account-service/template.yaml"]
+          },
+          {
+            "id": "api-read-prefs",
+            "type": "change",
+            "area": "api",
+            "op": "add",
+            "title": "`GET /v1/residents/me/notification-preferences`",
+            "summary": "Returns the effective preference for every catalog topic and channel, with defaults filled in for anything not stored.",
+            "contracts": [
+              {
+                "title": "200 response",
+                "lang": "json",
+                "body": "{\n  \"preferences\": [\n    { \"topic\": \"payment-reminder\", \"channel\": \"email\", \"enabled\": true, \"mandatory\": false, \"version\": 3 }\n  ]\n}"
+              }
+            ]
+          },
+          {
+            "id": "api-write-prefs",
+            "type": "change",
+            "area": "api",
+            "op": "add",
+            "title": "`PATCH /v1/residents/me/notification-preferences/{topic}/{channel}`",
+            "summary": "Sets one preference. The body carries the version the client last read. Returns 204, or 409 if the stored version is newer.",
+            "details": "Rejects the request with 400 if the topic is mandatory and `enabled` is false.",
+            "contracts": [
+              { "title": "Request body", "lang": "json", "body": "{ \"enabled\": false, \"version\": 3 }" }
+            ]
+          },
+          {
+            "id": "sender-honors-prefs",
+            "type": "change",
+            "area": "api",
+            "op": "modify",
+            "title": "notification-sender honors preferences",
+            "summary": "Before sending, the sender queries the resident's preferences directly from the table, through a short in-memory cache.",
+            "details": "The sender's role gets read-only access to the table. On a read failure the sender sends the notification: failing open on an optional reminder is cheaper than dropping a receipt.",
+            "refs": ["notification-sender/internal/send/send.go:40-112"]
+          },
+          {
+            "id": "config-sender-cache",
+            "type": "change",
+            "area": "config",
+            "op": "add",
+            "title": "Sender preference cache TTL",
+            "summary": "`PREFS_CACHE_TTL_SECONDS`, default 60. A change takes effect in the sender within one TTL."
+          },
+          {
+            "id": "ui-prefs-screen",
+            "type": "change",
+            "area": "ui",
+            "op": "add",
+            "title": "Preferences screen",
+            "summary": "A topic-by-channel grid of switches under Account. Mandatory topics show a locked switch with the reason."
+          },
+          {
+            "id": "ui-account-nav",
+            "type": "change",
+            "area": "ui",
+            "op": "modify",
+            "title": "Account navigation",
+            "summary": "Adds a Notifications entry between Profile and Payment methods."
+          },
+          {
+            "id": "data-legacy-optout",
+            "type": "change",
+            "area": "data",
+            "op": "remove",
+            "title": "Legacy `emailOptOut` profile flag",
+            "summary": "Backfilled into per-topic preferences, then no longer read. The attribute itself is dropped in a later release."
+          },
+          {
+            "id": "config-flag",
+            "type": "change",
+            "area": "config",
+            "op": "add",
+            "title": "Feature flag `account.notificationPreferences`",
+            "summary": "Gates the screen and the nav entry per tenant. The sender honors stored preferences regardless of the flag."
+          },
+          {
+            "id": "behavior-edges",
+            "type": "behavior",
+            "title": "Edges and failures",
+            "cases": [
+              { "when": "The resident has no stored preferences", "then": "Every topic returns its catalog default." },
+              { "when": "A request disables a mandatory topic", "then": "400 with `code: mandatory_topic`; nothing is written." },
+              { "when": "Two tabs save at the same time", "then": "The second write gets 409; the screen refetches and reapplies the switch." },
+              { "when": "The sender cannot read preferences", "then": "The notification is sent, and `notifications.prefs_read_failed` is incremented." }
+            ]
+          },
+          {
+            "id": "note-observability",
+            "type": "note",
+            "title": "Observability",
+            "body": "A counter `notifications.suppressed` tagged by topic and channel, emitted by the sender. No new dashboards; the existing sender dashboard gets one widget."
+          }
+        ]
+      }
+    ]
+  },
+
+  "decisions": [
+    {
+      "id": "d-default-optin",
+      "kind": "auto",
+      "phase": "planning",
+      "title": "Defaults for topics a resident has never touched",
+      "decision": "Reminders default to on. Marketing topics default to off.",
+      "why": "The ticket does not say. On-by-default for reminders matches what residents get today, so shipping changes nothing until someone opens the screen.",
+      "reversible": "easy",
+      "relates": ["api-read-prefs"],
+      "status": "pending"
+    },
+    {
+      "id": "d-hide-sms",
+      "kind": "auto",
+      "phase": "execution",
+      "title": "SMS column for tenants without an SMS provider",
+      "decision": "The SMS column is hidden for those tenants instead of shown disabled.",
+      "why": "Discovery did not cover it. A column of disabled switches invites a support ticket asking how to turn SMS on.",
+      "alternatives": [
+        { "option": "Show the column disabled with a tooltip", "rejected": "advertises a channel the tenant has not bought" }
+      ],
+      "reversible": "easy",
+      "relates": ["ui-prefs-screen"],
+      "status": "pending"
+    },
+    {
+      "id": "d-flag-namespace",
+      "kind": "auto",
+      "phase": "planning",
+      "title": "Feature flag name",
+      "decision": "Used the existing `account.*` flag namespace.",
+      "why": "Every other account screen is gated there, and tenant admins already manage that group.",
+      "reversible": "easy",
+      "relates": ["config-flag"],
+      "status": "accepted"
+    },
+    {
+      "id": "d-separate-table",
+      "kind": "architectural",
+      "phase": "planning",
+      "title": "Where preferences live",
+      "decision": "A dedicated `notification-preferences` table.",
+      "why": "The sender needs preferences on every send. Reading them should not pull the whole resident profile or share its write capacity.",
+      "alternatives": [
+        { "option": "A map attribute on the resident profile item", "rejected": "every send reads the full profile, and preference writes contend with profile writes on one item" },
+        { "option": "Items in the existing account table under a new sort-key prefix", "rejected": "gives the sender read access to the whole account table" }
+      ],
+      "reversible": "costly",
+      "relates": ["infra-prefs-table", "ent-preference"],
+      "status": "locked"
+    },
+    {
+      "id": "d-fanout",
+      "kind": "architectural",
+      "phase": "planning",
+      "title": "How the sender learns about changes",
+      "decision": "account-service publishes changes to an SQS queue and the sender keeps its own copy.",
+      "why": "Keeps the sender off another service's table.",
+      "alternatives": [
+        { "option": "The sender reads the table directly", "rejected": "cross-service table access" }
+      ],
+      "reversible": "costly",
+      "relates": ["infra-fanout-queue"],
+      "status": "superseded",
+      "supersededBy": "d-direct-read"
+    },
+    {
+      "id": "d-direct-read",
+      "kind": "architectural",
+      "phase": "planning",
+      "title": "How the sender learns about changes",
+      "decision": "The sender queries the table directly through a 60-second cache.",
+      "why": "A second copy has to be seeded, reconciled and monitored. One read-only grant and a cache is less to run, and a 60-second delay on a preference change is acceptable.",
+      "alternatives": [
+        { "option": "SQS fan-out with a sender-owned copy", "rejected": "two stores to keep consistent for a read that costs one Query" },
+        { "option": "The sender calls the account-service GET endpoint", "rejected": "adds a network hop and an availability dependency to every send" }
+      ],
+      "reversible": "costly",
+      "relates": ["sender-honors-prefs", "config-sender-cache"],
+      "status": "locked"
+    },
+    {
+      "id": "d-patch-per-pref",
+      "kind": "architectural",
+      "phase": "planning",
+      "title": "Write granularity",
+      "decision": "One PATCH per preference, guarded by a version.",
+      "why": "The screen saves one switch at a time. A whole-document PUT from two tabs silently drops one tab's change.",
+      "alternatives": [
+        { "option": "Whole-document PUT, last write wins", "rejected": "lost updates across tabs and devices" }
+      ],
+      "reversible": "costly",
+      "relates": ["api-write-prefs"],
+      "status": "locked"
+    }
+  ],
+
+  "plan": {
+    "revisions": [
+      {
+        "v": 1,
+        "date": "2026-11-27",
+        "approach": "Pure preference model first, then the repository and handlers in account-service, then the sender read. Infrastructure, UI and the backfill come last because each one stops for a human.",
+        "verify": "account-service and notification-sender: `go test ./... && golangci-lint run`. resident-web: `npm run check && npx vitest run`.",
+        "traps": [
+          "The sender must fail open: a preferences read error sends the notification.",
+          "Mandatory topics are validated in `prefs.Validate`, not in the handler, so the backfill gets the same rule.",
+          "The backfill must not write items for residents who never opted out; an absent item is the default."
+        ],
+        "review": "sonnet reviewed, no blocking findings",
+        "blocks": [
+          {
+            "id": "t-model",
+            "type": "task",
+            "title": "Preference catalog, defaults and validation",
+            "kind": "pure",
+            "gate": "auto",
+            "implements": ["ent-preference", "api-read-prefs"],
+            "files": [
+              { "op": "create", "path": "account-service/internal/prefs/prefs.go", "note": "catalog, `Effective`, `Validate`" },
+              { "op": "test", "path": "account-service/internal/prefs/prefs_test.go" }
+            ],
+            "intent": "Define the topic and channel catalog, and two pure functions: `Effective` merges stored items over catalog defaults, and `Validate` rejects unknown topics, unknown channels and a disabled mandatory topic.",
+            "contract": [
+              "`Effective(stored []Preference) []Preference`",
+              "`Validate(p Preference) error`, returning `ErrMandatoryTopic` or `ErrUnknownTopic`"
+            ],
+            "tests": {
+              "file": "account-service/internal/prefs/prefs_test.go",
+              "cases": [
+                "no stored items returns every catalog entry at its default",
+                "a stored item overrides its default and leaves the others alone",
+                "disabling `receipt` returns `ErrMandatoryTopic`",
+                "an unknown topic returns `ErrUnknownTopic`"
+              ]
+            },
+            "verify": {
+              "command": "go test ./internal/prefs/...",
+              "expect": "4 pass",
+              "failsBefore": "build failure: `undefined: Effective`"
+            },
+            "commit": "PROJ-4821: Add preference catalog and validation"
+          },
+          {
+            "id": "t-repo",
+            "type": "task",
+            "title": "Preference repository",
+            "kind": "io",
+            "gate": "auto",
+            "implements": ["ent-preference", "access-patterns"],
+            "dependsOn": ["t-model"],
+            "files": [
+              { "op": "create", "path": "account-service/internal/prefs/repo.go", "note": "`List`, `Set`" },
+              { "op": "test", "path": "account-service/internal/prefs/repo_test.go" }
+            ],
+            "intent": "`List` is one Query on `pk`. `Set` is an UpdateItem that increments `version` and is conditional on the version the caller read, built with the `expression` package's version helper. A failed condition maps to `ErrStaleVersion`.",
+            "preserve": [
+              "Query only. There is no code path that reads this table without a partition key."
+            ],
+            "contract": [
+              "`List(ctx, residentID) ([]Preference, error)`",
+              "`Set(ctx, residentID, p Preference, expectedVersion int) error`, returning `ErrStaleVersion`"
+            ],
+            "tests": {
+              "file": "account-service/internal/prefs/repo_test.go",
+              "seam": "the DynamoDB client interface, faked in memory",
+              "cases": [
+                "List returns the items for the resident's partition",
+                "Set on a new item writes version 1",
+                "Set with a stale version returns `ErrStaleVersion` and writes nothing"
+              ]
+            },
+            "code": [
+              { "title": "Condition", "lang": "text", "body": "attribute_not_exists(pk) OR version = :expected" }
+            ],
+            "verify": {
+              "command": "go test ./internal/prefs/...",
+              "expect": "7 pass",
+              "failsBefore": "build failure: `undefined: NewRepo`"
+            },
+            "commit": "PROJ-4821: Add preference repository"
+          },
+          {
+            "id": "t-handlers",
+            "type": "task",
+            "title": "GET and PATCH handlers",
+            "kind": "io",
+            "gate": "auto",
+            "implements": ["api-read-prefs", "api-write-prefs", "contract-ops", "behavior-edges"],
+            "dependsOn": ["t-repo"],
+            "files": [
+              { "op": "create", "path": "account-service/internal/api/preferences.go" },
+              { "op": "modify", "path": "account-service/internal/api/routes.go", "note": "register both routes behind the resident session middleware" },
+              { "op": "test", "path": "account-service/internal/api/preferences_test.go" }
+            ],
+            "intent": "GET returns `prefs.Effective` over `repo.List`. PATCH validates, calls `repo.Set`, and returns 204. `ErrMandatoryTopic` and `ErrUnknownTopic` map to 400, `ErrStaleVersion` to 409.",
+            "preserve": [
+              "The resident id comes from the session, never from the path or body."
+            ],
+            "tests": {
+              "file": "account-service/internal/api/preferences_test.go",
+              "seam": "the repository interface",
+              "cases": [
+                "GET with nothing stored returns catalog defaults",
+                "PATCH on a mandatory topic returns 400 `mandatory_topic` and does not call the repository",
+                "PATCH with a stale version returns 409",
+                "PATCH success returns 204"
+              ]
+            },
+            "verify": {
+              "command": "go test ./internal/api/...",
+              "expect": "4 new cases pass",
+              "failsBefore": "404 on both routes"
+            },
+            "commit": "PROJ-4821: Add notification preference endpoints"
+          },
+          {
+            "id": "t-sender",
+            "type": "task",
+            "title": "Sender checks preferences before sending",
+            "kind": "io",
+            "gate": "auto",
+            "implements": ["sender-honors-prefs", "config-sender-cache", "note-observability", "data-legacy-optout"],
+            "files": [
+              { "op": "create", "path": "notification-sender/internal/prefs/reader.go", "note": "cached reader" },
+              { "op": "modify", "path": "notification-sender/internal/send/send.go", "note": "lines 40-112, before the provider call" },
+              { "op": "test", "path": "notification-sender/internal/send/send_test.go" }
+            ],
+            "intent": "Before the provider call, look up the resident's preference for the notification's topic and channel. Skip the send and increment `notifications.suppressed` when it is disabled. The reader caches per resident for `PREFS_CACHE_TTL_SECONDS`. The legacy `emailOptOut` check stays in place after the new check until the backfill task is confirmed.",
+            "preserve": [
+              "A reader error sends the notification and increments `notifications.prefs_read_failed`. Do not turn this into an early return.",
+              "Mandatory topics skip the lookup entirely."
+            ],
+            "tests": {
+              "file": "notification-sender/internal/send/send_test.go",
+              "seam": "the reader interface",
+              "cases": [
+                "disabled preference suppresses the send and increments the counter",
+                "reader error still sends",
+                "a `receipt` notification never calls the reader",
+                "a second send inside the TTL does not query again"
+              ]
+            },
+            "verify": {
+              "command": "go test ./internal/send/... ./internal/prefs/...",
+              "expect": "4 new cases pass",
+              "failsBefore": "build failure: `undefined: prefs.Reader`"
+            },
+            "commit": "PROJ-4821: Honor notification preferences in sender"
+          },
+          {
+            "id": "t-client",
+            "type": "task",
+            "title": "Regenerate the web API client",
+            "kind": "codegen",
+            "gate": "auto",
+            "implements": ["api-read-prefs", "api-write-prefs"],
+            "dependsOn": ["t-handlers"],
+            "files": [
+              { "op": "modify", "path": "account-service/api/openapi.yaml", "note": "both operations" },
+              { "op": "modify", "path": "resident-web/src/lib/api/generated/account.ts", "note": "generated" }
+            ],
+            "intent": "Add both operations to the OpenAPI document and regenerate the TypeScript client.",
+            "verify": {
+              "command": "npm run generate:api && git diff --exit-code -- src/lib/api/generated",
+              "expect": "clean diff on the second run"
+            },
+            "commit": "PROJ-4821: Regenerate account API client"
+          },
+          {
+            "id": "t-infra",
+            "type": "task",
+            "title": "Table, IAM grants and feature flag",
+            "kind": "infra",
+            "gate": "review",
+            "gateReason": "grants the sender read access to a table owned by another service",
+            "implements": ["infra-prefs-table", "sender-honors-prefs", "config-flag", "config-sender-cache"],
+            "files": [
+              { "op": "modify", "path": "account-service/template.yaml", "note": "table and account-service read/write policy" },
+              { "op": "modify", "path": "notification-sender/template.yaml", "note": "read-only policy and the TTL variable" },
+              { "op": "modify", "path": "config/flags.yaml", "note": "`account.notificationPreferences`, off by default" }
+            ],
+            "intent": "Declare the table with on-demand billing and point-in-time recovery. account-service gets Query and UpdateItem. The sender gets Query only.",
+            "preserve": [
+              "The sender policy lists `dynamodb:Query` and nothing else."
+            ],
+            "code": [
+              {
+                "title": "Table resource",
+                "lang": "yaml",
+                "body": "NotificationPreferencesTable:\n  Type: AWS::DynamoDB::Table\n  Properties:\n    BillingMode: PAY_PER_REQUEST\n    PointInTimeRecoverySpecification:\n      PointInTimeRecoveryEnabled: true\n    AttributeDefinitions:\n      - { AttributeName: pk, AttributeType: S }\n      - { AttributeName: sk, AttributeType: S }\n    KeySchema:\n      - { AttributeName: pk, KeyType: HASH }\n      - { AttributeName: sk, KeyType: RANGE }"
+              }
+            ],
+            "verify": {
+              "command": "sam validate --lint -t account-service/template.yaml && sam validate --lint -t notification-sender/template.yaml",
+              "expect": "both templates valid"
+            },
+            "commit": "PROJ-4821: Add notification-preferences table and grants"
+          },
+          {
+            "id": "t-screen",
+            "type": "task",
+            "title": "Preferences screen",
+            "kind": "ui",
+            "gate": "eyes",
+            "gateReason": "new screen; layout and the locked-switch treatment need a look",
+            "implements": ["ui-prefs-screen", "behavior-edges"],
+            "dependsOn": ["t-client"],
+            "files": [
+              { "op": "create", "path": "resident-web/src/routes/account/notifications/+page.svelte" },
+              { "op": "create", "path": "resident-web/src/routes/account/notifications/+page.ts", "note": "loads preferences" },
+              { "op": "test", "path": "resident-web/src/routes/account/notifications/page.test.ts" }
+            ],
+            "intent": "A grid with one row per topic and one column per channel. Each cell is a `forge-switch` bound to the preference; its `change` event sends the PATCH with the version from the last read. On 409 the page refetches and reapplies the resident's choice once. Mandatory topics render a disabled switch with the text \"Always sent\".",
+            "preserve": [
+              "The switch updates optimistically and rolls back on any error other than 409."
+            ],
+            "tests": {
+              "file": "resident-web/src/routes/account/notifications/page.test.ts",
+              "seam": "the generated API client",
+              "cases": [
+                "renders one row per topic from the GET response",
+                "toggling a switch sends PATCH with the current version",
+                "a 409 refetches and retries once",
+                "mandatory topics render disabled"
+              ]
+            },
+            "verify": {
+              "command": "npx vitest run src/routes/account/notifications",
+              "expect": "4 pass, then ui-validation screenshots at desktop and mobile",
+              "failsBefore": "cannot resolve `./+page.svelte`"
+            },
+            "commit": "PROJ-4821: Add notification preferences screen"
+          },
+          {
+            "id": "t-nav",
+            "type": "task",
+            "title": "Account navigation entry",
+            "kind": "ui",
+            "gate": "eyes",
+            "gateReason": "changes navigation every resident sees",
+            "implements": ["ui-account-nav", "config-flag"],
+            "dependsOn": ["t-screen"],
+            "files": [
+              { "op": "modify", "path": "resident-web/src/lib/account/nav.ts", "note": "new entry, gated on the flag" }
+            ],
+            "intent": "Add a Notifications entry between Profile and Payment methods, shown only when `account.notificationPreferences` is on for the tenant.",
+            "verify": {
+              "command": "npx vitest run src/lib/account",
+              "expect": "existing nav tests pass, then a ui-validation screenshot against the current baseline"
+            },
+            "commit": "PROJ-4821: Add Notifications to account navigation"
+          },
+          {
+            "id": "t-backfill",
+            "type": "task",
+            "title": "Backfill legacy email opt-outs",
+            "kind": "migration",
+            "gate": "live",
+            "gateReason": "writes to the production table, once per tenant",
+            "implements": ["data-legacy-optout"],
+            "dependsOn": ["t-infra", "t-sender"],
+            "files": [
+              { "op": "create", "path": "account-service/cmd/backfill-optout/main.go" }
+            ],
+            "intent": "For every resident with `emailOptOut = true`, write a disabled email preference for each optional topic with `updatedBy = backfill`. Residents are read through the existing `tenant-residents` index, one tenant at a time. The script is idempotent and has a `--dry-run` that prints counts only.",
+            "preserve": [
+              "Query the `tenant-residents` index per tenant. Do not scan the profile table.",
+              "Write nothing for residents who never opted out."
+            ],
+            "verify": {
+              "command": "go run ./cmd/backfill-optout --tenant <id> --dry-run",
+              "expect": "the opted-out count matches the tenant's count on the profile dashboard; reversible by deleting items where `updatedBy = backfill`"
+            },
+            "commit": "PROJ-4821: Add email opt-out backfill"
+          }
+        ]
+      }
+    ]
+  },
+
+  "execution": {
+    "planRev": 1,
+    "started": "2026-11-30",
+    "tasks": [
+      { "id": "t-model", "status": "done", "commit": "3f1a9c2" },
+      { "id": "t-repo", "status": "done", "commit": "8be02d7" },
+      { "id": "t-handlers", "status": "done", "commit": "c40e5aa" },
+      { "id": "t-sender", "status": "done", "commit": "17d3b6e" },
+      { "id": "t-client", "status": "done", "commit": "a92f0c1" },
+      { "id": "t-infra", "status": "done", "commit": "5d7e4f9" },
+      { "id": "t-screen", "status": "done", "commit": "e03b8d4" },
+      { "id": "t-nav", "status": "done", "commit": "9c1a7f0" },
+      { "id": "t-backfill", "status": "blocked", "commit": "b6642ae", "note": "The script is written and the dry run passes locally. The live run is waiting on you." }
+    ],
+    "deviations": [
+      {
+        "id": "dev-patch-response",
+        "task": "t-handlers",
+        "kind": "scope",
+        "planned": "PATCH returns 204 with no body.",
+        "actual": "PATCH returns 200 with the updated preference, including its new `version`.",
+        "why": "The screen needs the new version to send the next PATCH for the same switch. With a 204 it had to refetch every preference after every toggle.",
+        "impact": "spec-change"
+      },
+      {
+        "id": "dev-condition-expr",
+        "task": "t-repo",
+        "kind": "version",
+        "planned": "Build the version condition with the `expression` package's version helper.",
+        "actual": "A hand-written condition expression, `attribute_not_exists(pk) OR version = :expected`.",
+        "why": "The SDK version pinned in `go.mod` does not have that helper, and upgrading the SDK is outside this change.",
+        "impact": "none"
+      },
+      {
+        "id": "dev-switch-event",
+        "task": "t-screen",
+        "kind": "api-mismatch",
+        "planned": "Listen for the switch's `change` event.",
+        "actual": "Listens for `forge-switch-change` and reads `event.detail`.",
+        "why": "The installed Forge version emits a namespaced custom event; the native `change` event never fires on the component.",
+        "impact": "follow-up",
+        "followUp": "Record the event name in the repo's knowledge notes so the next plan gets it right."
+      }
+    ],
+    "verification": [
+      { "name": "account-service tests", "command": "go test ./...", "result": "pass", "detail": "212 pass" },
+      { "name": "notification-sender tests", "command": "go test ./...", "result": "pass", "detail": "148 pass" },
+      { "name": "Lint", "command": "golangci-lint run", "result": "pass" },
+      { "name": "resident-web", "command": "npm run check && npx vitest run", "result": "pass", "detail": "96 pass" },
+      { "name": "SAM templates", "command": "sam validate --lint", "result": "pass" },
+      { "name": "Backfill live run", "result": "skipped", "detail": "gated; waiting on you" }
+    ],
+    "screens": [
+      { "id": "shot-prefs-desktop", "title": "Preferences screen", "block": "ui-prefs-screen", "viewport": "desktop 1280", "path": "shots/prefs-desktop.svg" },
+      { "id": "shot-prefs-mobile", "title": "Preferences screen", "block": "ui-prefs-screen", "viewport": "mobile 390", "path": "shots/prefs-mobile.svg", "note": "The SMS column is hidden for this tenant." },
+      { "id": "shot-nav", "title": "Account navigation", "block": "ui-account-nav", "viewport": "desktop 1280", "path": "shots/nav-after.svg", "baseline": "shots/nav-before.svg" }
+    ]
+  },
+
+  "extras": [
+    {
+      "id": "research",
+      "title": "Research",
+      "blocks": [
+        {
+          "id": "research-volume",
+          "type": "table",
+          "title": "Send volume by topic, last 30 days",
+          "columns": ["Topic", "Sends", "Mandatory"],
+          "rows": [
+            ["payment-reminder", "412,000", "no"],
+            ["receipt", "388,000", "yes"],
+            ["autopay-notice", "97,000", "no"],
+            ["security", "6,200", "yes"]
+          ]
+        },
+        {
+          "id": "research-cache",
+          "type": "note",
+          "title": "Why 60 seconds",
+          "body": "Median time between two sends to the same resident inside one batch is under 5 seconds, so a 60-second cache removes most repeat reads in a batch run while keeping a preference change effective within a minute."
+        }
+      ]
+    }
+  ]
+}

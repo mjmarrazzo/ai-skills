@@ -1,0 +1,507 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dossier",
+  "description": "One JSON file per piece of work: brief, foundation, spec, decisions, plan and execution record. dossier.mjs validates it and renders it to a single HTML file.",
+  "type": "object",
+  "required": ["schema", "meta", "brief", "decisions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "dossier/1" },
+    "meta": { "$ref": "#/$defs/meta" },
+    "brief": { "$ref": "#/$defs/brief" },
+    "foundation": { "$ref": "#/$defs/foundationSection" },
+    "spec": { "$ref": "#/$defs/specSection" },
+    "plan": { "$ref": "#/$defs/planSection" },
+    "decisions": { "type": "array", "items": { "$ref": "#/$defs/decision" } },
+    "execution": { "$ref": "#/$defs/execution" },
+    "extras": { "type": "array", "items": { "$ref": "#/$defs/extraTab" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "text": { "type": "string", "minLength": 1 },
+    "op": { "enum": ["add", "modify", "remove"] },
+
+    "meta": {
+      "type": "object",
+      "required": ["slug", "title", "opened", "tier", "oversight", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "slug": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "ticket": { "$ref": "#/$defs/text" },
+        "ticketUrl": { "$ref": "#/$defs/text" },
+        "repo": { "$ref": "#/$defs/text" },
+        "branch": { "$ref": "#/$defs/text" },
+        "pr": { "$ref": "#/$defs/text" },
+        "opened": { "$ref": "#/$defs/date" },
+        "updated": { "$ref": "#/$defs/date" },
+        "tier": { "enum": ["direct", "plan-only", "full"] },
+        "oversight": { "enum": ["every-step", "plan-check", "auto"] },
+        "status": { "enum": ["planning", "awaiting-approval", "executing", "needs-you", "done"] }
+      }
+    },
+
+    "brief": {
+      "description": "What nothing downstream can regenerate: the goal, the constraints and where they came from, and what was deferred.",
+      "type": "object",
+      "required": ["what", "why", "constraints"],
+      "additionalProperties": false,
+      "properties": {
+        "what": { "$ref": "#/$defs/text" },
+        "why": { "$ref": "#/$defs/text" },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "source"],
+            "additionalProperties": false,
+            "properties": { "text": { "$ref": "#/$defs/text" }, "source": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "outOfScope": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "why"],
+            "additionalProperties": false,
+            "properties": { "text": { "$ref": "#/$defs/text" }, "why": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "qa": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["q", "a"],
+            "additionalProperties": false,
+            "properties": {
+              "q": { "$ref": "#/$defs/text" },
+              "a": { "$ref": "#/$defs/text" },
+              "implication": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "pointers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "ref"],
+            "additionalProperties": false,
+            "properties": { "label": { "$ref": "#/$defs/text" }, "ref": { "$ref": "#/$defs/text" } }
+          }
+        }
+      }
+    },
+
+    "foundationSection": {
+      "type": "object",
+      "required": ["revisions"],
+      "additionalProperties": false,
+      "properties": {
+        "revisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/foundationRevision" } }
+      }
+    },
+    "foundationRevision": {
+      "type": "object",
+      "required": ["v", "date", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer" },
+        "date": { "$ref": "#/$defs/date" },
+        "reason": { "$ref": "#/$defs/text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "hardestToChange": { "$ref": "#/$defs/text" },
+        "riskiestInvariant": { "$ref": "#/$defs/text" },
+        "ruledOut": { "$ref": "#/$defs/text" },
+        "review": { "$ref": "#/$defs/text" },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/entity" },
+              { "$ref": "#/$defs/note" },
+              { "$ref": "#/$defs/code" },
+              { "$ref": "#/$defs/table" }
+            ]
+          }
+        }
+      }
+    },
+
+    "specSection": {
+      "type": "object",
+      "required": ["revisions"],
+      "additionalProperties": false,
+      "properties": {
+        "revisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/specRevision" } }
+      }
+    },
+    "specRevision": {
+      "type": "object",
+      "required": ["v", "date", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer" },
+        "date": { "$ref": "#/$defs/date" },
+        "reason": { "$ref": "#/$defs/text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "verification": { "$ref": "#/$defs/text" },
+        "review": { "$ref": "#/$defs/text" },
+        "veto": {
+          "description": "The choices most worth pushing back on. Each points at the block that carries it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "ref"],
+            "additionalProperties": false,
+            "properties": { "text": { "$ref": "#/$defs/text" }, "ref": { "$ref": "#/$defs/id" } }
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/change" },
+              { "$ref": "#/$defs/behavior" },
+              { "$ref": "#/$defs/note" },
+              { "$ref": "#/$defs/code" },
+              { "$ref": "#/$defs/table" }
+            ]
+          }
+        }
+      }
+    },
+
+    "planSection": {
+      "type": "object",
+      "required": ["revisions"],
+      "additionalProperties": false,
+      "properties": {
+        "revisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/planRevision" } }
+      }
+    },
+    "planRevision": {
+      "type": "object",
+      "required": ["v", "date", "approach", "verify", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer" },
+        "date": { "$ref": "#/$defs/date" },
+        "reason": { "$ref": "#/$defs/text" },
+        "approach": { "$ref": "#/$defs/text" },
+        "verify": { "$ref": "#/$defs/text" },
+        "traps": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "review": { "$ref": "#/$defs/text" },
+        "blocks": { "type": "array", "minItems": 1, "items": { "oneOf": [{ "$ref": "#/$defs/task" }] } }
+      }
+    },
+
+    "snippet": {
+      "type": "object",
+      "required": ["lang", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "lang": { "$ref": "#/$defs/text" },
+        "body": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "change": {
+      "description": "One thing the work adds, modifies or removes, at the level a reviewer would veto it.",
+      "type": "object",
+      "required": ["id", "type", "area", "op", "title", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "change" },
+        "area": { "enum": ["infra", "data", "api", "event", "ui", "config", "library", "other"] },
+        "op": { "$ref": "#/$defs/op" },
+        "title": { "$ref": "#/$defs/text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "details": { "$ref": "#/$defs/text" },
+        "contracts": { "type": "array", "items": { "$ref": "#/$defs/snippet" } },
+        "refs": { "type": "array", "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "behavior": {
+      "type": "object",
+      "required": ["id", "type", "title", "cases"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "behavior" },
+        "title": { "$ref": "#/$defs/text" },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["when", "then"],
+            "additionalProperties": false,
+            "properties": { "when": { "$ref": "#/$defs/text" }, "then": { "$ref": "#/$defs/text" } }
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["id", "type", "title", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "note" },
+        "title": { "$ref": "#/$defs/text" },
+        "body": { "$ref": "#/$defs/text" }
+      }
+    },
+    "code": {
+      "type": "object",
+      "required": ["id", "type", "title", "lang", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "code" },
+        "title": { "$ref": "#/$defs/text" },
+        "lang": { "$ref": "#/$defs/text" },
+        "body": { "$ref": "#/$defs/text" },
+        "caption": { "$ref": "#/$defs/text" }
+      }
+    },
+    "table": {
+      "type": "object",
+      "required": ["id", "type", "title", "columns", "rows"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "table" },
+        "title": { "$ref": "#/$defs/text" },
+        "columns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+        "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "required": ["id", "type", "name", "purpose", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "entity" },
+        "name": { "$ref": "#/$defs/text" },
+        "op": { "$ref": "#/$defs/op" },
+        "store": { "$ref": "#/$defs/text" },
+        "purpose": { "$ref": "#/$defs/text" },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "$ref": "#/$defs/text" },
+              "type": { "$ref": "#/$defs/text" },
+              "nullable": { "type": "boolean" },
+              "note": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "invariants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rule", "source", "enforcedBy"],
+            "additionalProperties": false,
+            "properties": {
+              "rule": { "$ref": "#/$defs/text" },
+              "source": { "$ref": "#/$defs/text" },
+              "enforcedBy": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    },
+
+    "task": {
+      "type": "object",
+      "required": ["id", "type", "title", "kind", "gate", "implements", "files", "intent", "verify"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "task" },
+        "title": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["pure", "io", "ui", "infra", "migration", "codegen"] },
+        "gate": { "enum": ["auto", "review", "eyes", "live"] },
+        "gateReason": { "$ref": "#/$defs/text" },
+        "implements": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "dependsOn": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["op", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "op": { "enum": ["create", "modify", "delete", "test"] },
+              "path": { "$ref": "#/$defs/text" },
+              "note": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "intent": { "$ref": "#/$defs/text" },
+        "preserve": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "contract": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "tests": {
+          "type": "object",
+          "required": ["file", "cases"],
+          "additionalProperties": false,
+          "properties": {
+            "file": { "$ref": "#/$defs/text" },
+            "seam": { "$ref": "#/$defs/text" },
+            "cases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "code": { "type": "array", "items": { "$ref": "#/$defs/snippet" } },
+        "verify": {
+          "type": "object",
+          "required": ["command", "expect"],
+          "additionalProperties": false,
+          "properties": {
+            "command": { "$ref": "#/$defs/text" },
+            "expect": { "$ref": "#/$defs/text" },
+            "failsBefore": { "$ref": "#/$defs/text" }
+          }
+        },
+        "commit": { "$ref": "#/$defs/text" }
+      }
+    },
+
+    "decision": {
+      "description": "kind=architectural is a design choice and the options it beat. kind=auto is a call the agent made instead of stopping to ask.",
+      "type": "object",
+      "required": ["id", "kind", "phase", "title", "decision", "why", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["architectural", "auto"] },
+        "phase": { "enum": ["planning", "execution"] },
+        "title": { "$ref": "#/$defs/text" },
+        "decision": { "$ref": "#/$defs/text" },
+        "why": { "$ref": "#/$defs/text" },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["option", "rejected"],
+            "additionalProperties": false,
+            "properties": { "option": { "$ref": "#/$defs/text" }, "rejected": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "reversible": { "enum": ["easy", "costly", "no"] },
+        "relates": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "status": { "enum": ["locked", "superseded", "pending", "accepted", "overridden"] },
+        "supersededBy": { "$ref": "#/$defs/id" }
+      }
+    },
+
+    "execution": {
+      "description": "Written after the plan is frozen. Deviations are appended here; the plan is never edited to match what happened.",
+      "type": "object",
+      "required": ["planRev", "started", "tasks", "deviations", "verification"],
+      "additionalProperties": false,
+      "properties": {
+        "planRev": { "type": "integer" },
+        "started": { "$ref": "#/$defs/date" },
+        "finished": { "$ref": "#/$defs/date" },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "status": { "enum": ["pending", "in-progress", "done", "blocked", "skipped"] },
+              "commit": { "$ref": "#/$defs/text" },
+              "note": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "deviations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "task", "kind", "planned", "actual", "why", "impact"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "task": { "$ref": "#/$defs/id" },
+              "kind": { "enum": ["api-mismatch", "version", "scope", "blocked", "other"] },
+              "planned": { "$ref": "#/$defs/text" },
+              "actual": { "$ref": "#/$defs/text" },
+              "why": { "$ref": "#/$defs/text" },
+              "impact": { "enum": ["none", "follow-up", "spec-change"] },
+              "followUp": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "verification": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "result"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "$ref": "#/$defs/text" },
+              "command": { "$ref": "#/$defs/text" },
+              "result": { "enum": ["pass", "fail", "skipped"] },
+              "detail": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "screens": {
+          "description": "Paths are relative to the dossier file. The build inlines them, so the HTML needs no other files.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "title": { "$ref": "#/$defs/text" },
+              "block": { "$ref": "#/$defs/id" },
+              "viewport": { "$ref": "#/$defs/text" },
+              "path": { "$ref": "#/$defs/text" },
+              "baseline": { "$ref": "#/$defs/text" },
+              "note": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    },
+
+    "extraTab": {
+      "type": "object",
+      "required": ["id", "title", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "blocks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/note" },
+              { "$ref": "#/$defs/code" },
+              { "$ref": "#/$defs/table" }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

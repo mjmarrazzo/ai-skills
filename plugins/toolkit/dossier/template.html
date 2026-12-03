@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__DOSSIER_TITLE__</title>
+<style>
+:root {
+  --bg: #f4f5f8; --surface: #ffffff; --sunk: #eef0f4;
+  --ink: #1a1e26; --muted: #5a6270; --rule: #dadee6;
+  --accent: #2d49b8; --accent-soft: #e6ebfa;
+  --add: #1c7a4a; --add-soft: #e2f3ea;
+  --mod: #8f5d00; --mod-soft: #fbf0d6;
+  --rem: #b0352c; --rem-soft: #fbe6e3;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #13161b; --surface: #1b1f26; --sunk: #232831;
+    --ink: #e7e9ee; --muted: #9ba4b1; --rule: #2e343e;
+    --accent: #93a8ff; --accent-soft: #252d4a;
+    --add: #62cd95; --add-soft: #173326;
+    --mod: #e2b55e; --mod-soft: #3a2f14;
+    --rem: #f2877e; --rem-soft: #40201d;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #13161b; --surface: #1b1f26; --sunk: #232831;
+  --ink: #e7e9ee; --muted: #9ba4b1; --rule: #2e343e;
+  --accent: #93a8ff; --accent-soft: #252d4a;
+  --add: #62cd95; --add-soft: #173326;
+  --mod: #e2b55e; --mod-soft: #3a2f14;
+  --rem: #f2877e; --rem-soft: #40201d;
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 96px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a, .lnk { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; text-align: left; }
+code { font: 0.87em var(--mono); background: var(--sunk); padding: 0.08em 0.35em; border-radius: 3px; overflow-wrap: anywhere; }
+p { margin: 0 0 0.6em; } p:last-child { margin-bottom: 0; }
+ul { margin: 0 0 0.6em; padding-left: 1.2em; } ul:last-child { margin-bottom: 0; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; text-wrap: balance; }
+h2 { font-size: 18px; margin: 22px 0 8px; } h2:first-child { margin-top: 0; }
+h3 { font-size: 15.5px; line-height: 1.35; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.prose { max-width: 74ch; }
+
+/* masthead */
+.top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.top-in, .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+.mast { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding: 10px 0 4px; }
+.mast h1 { font-size: 20px; margin-right: auto; }
+.mast .facts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.btn { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 5px 11px; font-size: 13px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; }
+.tab { border: 0; background: none; padding: 6px 12px; font-size: 13.5px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 5px; border-radius: 9px; background: var(--sunk); font-size: 12px; font-weight: 600; text-align: center; color: var(--muted); }
+.count.hot { background: var(--accent); color: var(--surface); }
+
+/* layout */
+.wrap { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; padding-top: 16px; padding-bottom: 60px; }
+.wrap.solo { grid-template-columns: minmax(0, 1fr); }
+.wrap.solo main { max-width: 980px; }
+.rail { position: sticky; top: 100px; align-self: start; max-height: calc(100vh - 150px); overflow: auto; font-size: 13px; }
+.rail button { display: flex; gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 4px; color: var(--muted); line-height: 1.35; }
+.rail button:hover { background: var(--sunk); color: var(--ink); }
+.rail .gone { text-decoration: line-through; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); } .rail { display: none; } }
+
+/* op glyphs: + add, ~ modify, - remove. Colour never carries the meaning alone. */
+.g { font: 700 14px/1.5 var(--mono); width: 1ch; flex: none; text-align: center; color: var(--muted); }
+.g.add { color: var(--add); } .g.modify { color: var(--mod); } .g.remove { color: var(--rem); }
+
+/* blocks */
+.blk { display: grid; grid-template-columns: 34px minmax(0, 1fr); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 8px; }
+.blk > .gut { border-right: 1px solid var(--rule); padding-top: 8px; display: flex; justify-content: center; border-radius: 5px 0 0 5px; }
+.gut .num { font: 600 13px/1.6 var(--mono); color: var(--muted); }
+.blk[data-op="add"] > .gut { background: var(--add-soft); }
+.blk[data-op="modify"] > .gut { background: var(--mod-soft); }
+.blk[data-op="remove"] > .gut { background: var(--rem-soft); }
+.blk > .main { padding: 7px 14px 10px; min-width: 0; }
+.blk.removed > .main { opacity: 0.7; } .blk.removed h3 { text-decoration: line-through; }
+.blk.flash { animation: flash 1.4s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .blk.flash { animation: none; outline: 2px solid var(--accent); } }
+.bh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 3px; }
+.bh h3 { margin-right: auto; }
+.kind { font-size: 12.5px; color: var(--muted); }
+.tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid currentColor; white-space: nowrap; }
+.tag.added, .tag.pass, .tag.done, .tag.accepted, .tag.locked { color: var(--add); }
+.tag.changed, .tag.pending, .tag.review, .tag.eyes, .tag.in-progress, .tag.follow-up { color: var(--mod); }
+.tag.removed, .tag.fail, .tag.blocked, .tag.live, .tag.spec-change, .tag.overridden { color: var(--rem); }
+.tag.plain, .tag.auto, .tag.skipped, .tag.superseded, .tag.none { color: var(--muted); }
+.mini { border: 0; background: none; color: var(--accent); font-size: 12.5px; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+.lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 8px 0 2px; }
+.why .lbl, .cols2 .lbl { margin-top: 0; }
+pre { margin: 4px 0 0; padding: 7px 10px; background: var(--sunk); border-radius: 5px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+pre code { background: none; padding: 0; font: inherit; overflow-wrap: normal; }
+pre .ln { display: block; }
+code.nw { white-space: nowrap; }
+pre .ln.ins, mark.ins, .ins > td, li.ins, .item.ins { background: var(--add-soft); color: inherit; }
+pre .ln.del, mark.del, .del > td, li.del, .item.del { background: var(--rem-soft); color: inherit; }
+mark.del { text-decoration: line-through; } mark { border-radius: 2px; padding: 0 1px; }
+mark code { background: none; }
+.cmp .was { font: 600 15px/1.4 var(--serif); margin-bottom: 6px; }
+.cap { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--muted); }
+th, td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+tr:last-child > td { border-bottom: 0; }
+.scroll { overflow-x: auto; }
+.paths { list-style: none; padding: 0; font: 12.5px/1.6 var(--mono); }
+.paths li { display: flex; gap: 8px; } .paths .n { font-family: var(--sans); color: var(--muted); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12.5px; border: 1px solid var(--rule); background: var(--sunk); border-radius: 4px; padding: 1px 7px; color: var(--ink); }
+button.chip:hover { border-color: var(--accent); color: var(--accent); }
+.callout { border-left: 3px solid var(--mod); background: var(--mod-soft); padding: 6px 10px; border-radius: 0 5px 5px 0; margin-top: 8px; }
+.callout .lbl { color: var(--mod); margin: 0 0 2px; }
+
+/* side by side */
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 8px; border: 1px solid var(--rule); border-radius: 5px; }
+.cmp > div { padding: 10px 14px; min-width: 0; }
+.cmp > div + div { border-left: 1px solid var(--rule); }
+.cmp .side { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+@media (max-width: 760px) { .cmp { grid-template-columns: 1fr; } .cmp > div + div { border-left: 0; border-top: 1px solid var(--rule); } }
+
+/* revision bar */
+.revbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 4px 12px; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); font-weight: 600; }
+.revbar label { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.why { background: var(--accent-soft); border-radius: 6px; padding: 7px 12px; margin-bottom: 10px; }
+.facts-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 16px; margin-bottom: 12px; font-size: 13.5px; }
+.facts-grid dt { color: var(--muted); } .facts-grid dd { margin: 0; }
+
+/* overview */
+.lede { font: 18px/1.4 var(--serif); max-width: 62ch; margin-bottom: 4px; text-wrap: pretty; }
+.q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; padding: 6px 12px 8px; margin-bottom: 6px; }
+.q .rc { margin: 2px 0 0; justify-content: flex-end; max-width: 330px; }
+.q h3 .lnk { color: inherit; font: inherit; text-decoration-color: var(--muted); }
+@media (max-width: 760px) { .q { grid-template-columns: minmax(0, 1fr); } .q .rc { justify-content: flex-start; } }
+.q .qk { font-size: 12.5px; color: var(--muted); }
+.q h3 { font-size: 14.5px; margin: 0 0 1px; }
+.rc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.rb { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 2px 10px; font-size: 12.5px; }
+.rb.on.ok { background: var(--add); border-color: var(--add); color: var(--surface); font-weight: 600; }
+.rb.on.no { background: var(--rem); border-color: var(--rem); color: var(--surface); font-weight: 600; }
+.rn { flex: 1 1 240px; border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 4px 9px; font-size: 13px; }
+.shape { list-style: none; padding: 0; margin: 0; }
+.shape li { display: flex; gap: 10px; padding: 1px 0; align-items: baseline; }
+.shape .area { width: 108px; flex: none; color: var(--muted); font-size: 13px; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 40px; }
+details { margin-top: 8px; } summary { cursor: pointer; font-size: 14px; color: var(--accent); }
+.stat { margin-bottom: 2px; }
+.gone { text-decoration: line-through; }
+.glance { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 12px; margin-bottom: 12px; }
+.glance td { padding: 3px 10px 3px 0; font-size: 13px; }
+.glance .ga { color: var(--muted); white-space: nowrap; }
+.glance .gg { width: 1ch; padding-right: 6px; }
+.glance .gs { color: var(--muted); width: 48%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glance .gr { white-space: nowrap; text-align: right; padding-right: 0; }
+.glance .also { font-size: 13px; color: var(--muted); padding: 4px 0 3px; border-top: 1px solid var(--rule); }
+@media (max-width: 760px) { .glance .gs { display: none; } }
+
+/* plan */
+.verify { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 13.5px; }
+.verify dt { color: var(--muted); } .verify dd { margin: 0; }
+
+/* execution */
+.dev .cmp { margin-top: 4px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }
+.shots.pair { grid-template-columns: 1fr 1fr; }
+figure { margin: 0; }
+figure button { display: block; width: 100%; padding: 0; border: 1px solid var(--rule); border-radius: 5px; background: #fff; overflow: hidden; }
+figure img { display: block; width: auto; max-width: 100%; max-height: 560px; height: auto; margin: 0 auto; }
+figcaption { font-size: 12.5px; color: var(--muted); margin-top: 5px; }
+dialog { border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 16px; max-width: min(96vw, 1400px); }
+dialog::backdrop { background: rgba(10, 12, 16, 0.6); }
+dialog img { max-width: 100%; max-height: 82vh; display: block; background: #fff; }
+dialog textarea { width: min(80vw, 720px); height: 320px; font: 12.5px/1.5 var(--mono); background: var(--sunk); color: var(--ink); border: 1px solid var(--rule); border-radius: 5px; padding: 10px; }
+.drow { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; align-items: center; }
+.err { background: var(--rem-soft); color: var(--rem); padding: 14px 18px; margin: 20px; border-radius: 6px; font: 13px var(--mono); white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <div class="mast" id="mast"></div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Sections"></nav>
+</div></header>
+<div class="wrap" id="wrap"><aside class="rail" id="rail" aria-label="In this section"></aside><main id="main"></main></div>
+<dialog id="dlg"></dialog>
+<script id="dossier-data" type="application/json">__DOSSIER_DATA__</script>
+<script>
+'use strict';
+window.onerror = (msg, src, line) => {
+  document.body.insertAdjacentHTML('beforeend', `<div class="err">Render error: ${String(msg)} (line ${line})</div>`);
+};
+
+let D;
+try { D = JSON.parse(document.getElementById('dossier-data').textContent); }
+catch { D = null; }
+if (!D) {
+  document.getElementById('main').innerHTML =
+    '<div class="err">This is the bare template. Build it with: node dossier.mjs build &lt;dossier.json&gt;</div>';
+  throw new Error('no dossier data');
+}
+
+// ---------- text ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const OPEN = '\u0001', CLOSE = '\u0002';
+
+function inline(s, markCls) {
+  let h = esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return h.replaceAll(OPEN, `<mark class="${markCls || 'ins'}">`).replaceAll(CLOSE, '</mark>');
+}
+
+// Paragraphs and "- " lists; everything else is inline.
+function prose(s, markCls) {
+  const bare = (line) => line.replaceAll(OPEN, '').replaceAll(CLOSE, '');
+  return s.split(/\n{2,}/).map((para) => {
+    const lines = para.split('\n');
+    if (lines.every((l) => bare(l).startsWith('- '))) {
+      return '<ul>' + lines.map((l) => `<li>${inline(l.replace(/^(\u0001?)- /, '$1'), markCls)}</li>`).join('') + '</ul>';
+    }
+    return `<p>${lines.map((l) => inline(l, markCls)).join('<br>')}</p>`;
+  }).join('');
+}
+
+// ---------- diff ----------
+function lcsMasks(a, b) {
+  const n = a.length, m = b.length, w = m + 1;
+  if (n * m > 400000) return [a.map(() => false), b.map(() => false)];
+  const t = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+    t[i * w + j] = a[i] === b[j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);
+  }
+  const ma = new Array(n).fill(false), mb = new Array(m).fill(false);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ma[i] = mb[j] = true; i++; j++; }
+    else if (t[(i + 1) * w + j] >= t[i * w + j + 1]) i++;
+    else j++;
+  }
+  return [ma, mb];
+}
+
+// Wraps the words of `self` that are not in `other` in OPEN/CLOSE. Marks never cross a newline,
+// so they stay inside one paragraph or list item.
+function markWords(self, other) {
+  const a = self.split(/(\s+)/), b = other.split(/(\s+)/);
+  const [same] = lcsMasks(a, b);
+  const isWs = (t) => /^\s*$/.test(t);
+  let out = '', open = false;
+  a.forEach((tok, i) => {
+    let changed = !same[i] && !isWs(tok);
+    if (isWs(tok) && !tok.includes('\n')) changed = open && i + 1 < a.length && !same[i + 1];
+    if (changed && !open) { out += OPEN; open = true; }
+    if (!changed && open) { out += CLOSE; open = false; }
+    out += tok;
+  });
+  return out + (open ? CLOSE : '');
+}
+
+const get = (o, path) => path.split('.').reduce((v, k) => (v == null ? v : v[k]), o);
+
+// A render context. With `other` set, every helper marks what differs from the other revision;
+// without it they render plainly. Block renderers only ever go through these helpers.
+function ctx(self, other, side) {
+  const cls = side === 'old' ? 'del' : 'ins';
+  const marked = (path) => {
+    const v = get(self, path);
+    if (v == null || v === '') return null;
+    if (!other) return String(v);
+    const o = get(other, path);
+    if (o === v) return String(v);
+    return o == null || o === '' ? OPEN + v + CLOSE : markWords(String(v), String(o));
+  };
+  return {
+    self, other, side, cls,
+    t: (path) => { const v = marked(path); return v == null ? '' : inline(v, cls); },
+    p: (path) => { const v = marked(path); return v == null ? '' : `<div class="prose">${prose(v, cls)}</div>`; },
+    code: (path) => {
+      const v = get(self, path);
+      if (v == null) return '';
+      const lines = String(v).split('\n');
+      const o = other ? get(other, path) : null;
+      const same = o == null ? null : lcsMasks(lines, String(o).split('\n'))[0];
+      const body = lines.map((l, i) => `<span class="ln${other && !(same && same[i]) ? ' ' + cls : ''}">${esc(l) || ' '}</span>`).join('');
+      return `<pre><code>${body}</code></pre>`;
+    },
+    // fn(item, cls) -> html; cls is '' unless the item is absent from the other revision.
+    each: (path, fn) => {
+      const items = get(self, path) || [];
+      const seen = other ? new Set((get(other, path) || []).map((x) => JSON.stringify(x))) : null;
+      return items.map((x) => fn(x, seen && !seen.has(JSON.stringify(x)) ? cls : '')).join('');
+    },
+  };
+}
+
+// ---------- state ----------
+const VERSIONED = ['foundation', 'spec', 'plan'];
+const revs = (name) => D[name]?.revisions || [];
+const latest = (name) => revs(name).at(-1);
+const state = { tab: 'overview', rev: {}, changes: true, onlyChanged: false, compare: new Set() };
+for (const name of VERSIONED) state.rev[name] = revs(name).length;
+
+const STORE = 'dossier-review:' + D.meta.slug;
+let review = {};
+try { review = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
+const saveReview = () => { try { localStorage.setItem(STORE, JSON.stringify(review)); } catch {} };
+
+const AREA = { infra: 'Infrastructure', data: 'Data', api: 'API', event: 'Events', ui: 'UI', config: 'Config', library: 'Library', other: 'Other' };
+const OP = { add: 'Add', modify: 'Modify', remove: 'Remove' };
+const GLYPH = { add: '+', modify: '~', remove: '−', create: '+', delete: '−', test: '✓', gone: '✕' };
+const glyph = (op) => `<span class="g ${op === 'create' ? 'add' : op === 'delete' || op === 'gone' ? 'remove' : op || ''}" title="${op === 'gone' ? 'removed in this revision' : esc(op || '')}">${GLYPH[op] || ''}</span>`;
+const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
+
+// Every id in the document, and which tab shows it, so any reference can become a link.
+const HOME = new Map();
+for (const name of VERSIONED) for (const rev of revs(name)) for (const b of rev.blocks) HOME.set(b.id, name);
+for (const x of D.decisions) HOME.set(x.id, 'decisions');
+for (const x of D.execution?.deviations || []) HOME.set(x.id, 'execution');
+const TITLES = new Map();
+for (const name of VERSIONED) for (const rev of revs(name)) for (const b of rev.blocks) TITLES.set(b.id, b.title || b.name);
+const refChip = (id, cls = '') =>
+  `<button class="chip item ${cls}" data-go="${esc(id)}" title="${esc(id)}">${inline(TITLES.get(id) || id)}</button>`;
+
+// ---------- review ----------
+function reviewItems() {
+  const items = [];
+  for (const x of D.decisions) {
+    if (x.kind === 'auto' && x.status === 'pending') items.push({ key: 'decision:' + x.id, label: `decision ${x.id}`, title: x.title });
+  }
+  (latest('spec')?.veto || []).forEach((v) => items.push({ key: 'veto:' + v.ref, label: `spec ${v.ref}`, title: v.text }));
+  for (const x of D.execution?.deviations || []) {
+    if (x.impact !== 'none') items.push({ key: 'deviation:' + x.id, label: `deviation ${x.id}`, title: x.actual });
+  }
+  return items;
+}
+const answered = () => reviewItems().filter((i) => review[i.key]?.v).length;
+
+function rc(key) {
+  const r = review[key] || {};
+  return `<div class="rc" data-rk="${esc(key)}">
+    <button class="rb ok ${r.v === 'ok' ? 'on' : ''}" data-verdict="ok" aria-pressed="${r.v === 'ok'}">Looks right</button>
+    <button class="rb no ${r.v === 'no' ? 'on' : ''}" data-verdict="no" aria-pressed="${r.v === 'no'}">Push back</button>
+    ${r.v === 'no' ? `<input class="rn" type="text" aria-label="What should change" placeholder="What should change?" value="${esc(r.note || '')}">` : ''}
+  </div>`;
+}
+function flagCtl(sec, id) {
+  const key = `flag:${sec}/${id}`, r = review[key];
+  return `<span data-rk="${esc(key)}" data-flag>
+    <button class="mini" data-flagbtn>${r ? 'Remove flag' : 'Flag'}</button>
+    ${r ? `<input class="rn" type="text" aria-label="Flag note" placeholder="What is wrong here?" value="${esc(r.note || '')}">` : ''}
+  </span>`;
+}
+
+function reviewText() {
+  const items = reviewItems(), ok = [], no = [], open = [];
+  for (const i of items) {
+    const r = review[i.key];
+    if (r?.v === 'ok') ok.push(i.label);
+    else if (r?.v === 'no') no.push(`- [${i.label}] ${i.title}\n  ${r.note || '(no note)'}`);
+    else open.push(i.label);
+  }
+  const flags = Object.entries(review).filter(([k]) => k.startsWith('flag:'))
+    .map(([k, r]) => `- [${k.slice(5)}] ${TITLES.get(k.split('/')[1]) || ''}\n  ${r.note || '(no note)'}`);
+  const versions = VERSIONED.filter((n) => D[n]).map((n) => `${n} v${revs(n).length}`).join(', ');
+  return [
+    `Review of ${D.meta.slug} (${versions})`,
+    `Accepted (${ok.length}): ${ok.join(', ') || 'none'}`,
+    `Push back (${no.length}):${no.length ? '\n' + no.join('\n') : ' none'}`,
+    `Flagged blocks (${flags.length}):${flags.length ? '\n' + flags.join('\n') : ' none'}`,
+    `Not reviewed (${open.length}): ${open.join(', ') || 'none'}`,
+  ].join('\n');
+}
+
+// ---------- block renderers ----------
+// To add a block type: add its schema to dossier.schema.json, then one entry here.
+const BLOCKS = {
+  change: {
+    kind: (b) => `${OP[b.op]} ${b.area === 'api' || b.area === 'ui' ? AREA[b.area] : AREA[b.area].toLowerCase()}`,
+    op: (b) => b.op,
+    body: (c) => `${c.p('summary')}${c.self.details ? `<div class="lbl">Details</div>${c.p('details')}` : ''}
+      ${snippetsDiff(c, 'contracts')}
+      ${c.self.refs?.length ? `<div class="lbl">Touches</div><ul class="paths">${c.each('refs', (r, cls) => `<li class="${cls}">${esc(r)}</li>`)}</ul>` : ''}`,
+  },
+  behavior: {
+    kind: () => 'Behavior',
+    body: (c) => `<div class="scroll"><table><thead><tr><th>When</th><th>Then</th></tr></thead><tbody>${
+      c.each('cases', (x, cls) => `<tr class="${cls}"><td>${inline(x.when)}</td><td>${inline(x.then)}</td></tr>`)}</tbody></table></div>`,
+  },
+  note: { kind: () => 'Note', body: (c) => c.p('body') },
+  code: {
+    kind: (b) => b.lang,
+    body: (c) => `${c.code('body')}${c.self.caption ? `<div class="cap">${c.t('caption')}</div>` : ''}`,
+  },
+  table: {
+    kind: () => 'Table',
+    body: (c) => `<div class="scroll"><table><thead><tr>${c.self.columns.map((h) => `<th>${inline(h)}</th>`).join('')}</tr></thead><tbody>${
+      c.each('rows', (row, cls) => `<tr class="${cls}">${row.map((cell) => `<td>${inline(cell)}</td>`).join('')}</tr>`)}</tbody></table></div>`,
+  },
+  entity: {
+    kind: (b) => (b.op ? `${OP[b.op]} entity` : 'Entity'),
+    op: (b) => b.op,
+    body: (c) => `${c.self.store ? `<div class="small muted">${c.t('store')}</div>` : ''}${c.p('purpose')}
+      <div class="lbl">Fields</div>
+      <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Notes</th></tr></thead><tbody>${
+        c.each('fields', (f, cls) => `<tr class="${cls}"><td><code class="nw">${esc(f.name)}</code></td><td>${esc(f.type)}${f.nullable ? ', nullable' : ''}</td><td>${f.note ? inline(f.note) : ''}</td></tr>`)}</tbody></table></div>
+      ${c.self.invariants?.length ? `<div class="lbl">Invariants</div>
+      <div class="scroll"><table><thead><tr><th>Rule</th><th>Source</th><th>Enforced by</th></tr></thead><tbody>${
+        c.each('invariants', (x, cls) => `<tr class="${cls}"><td>${inline(x.rule)}</td><td>${inline(x.source)}</td><td>${inline(x.enforcedBy)}</td></tr>`)}</tbody></table></div>` : ''}`,
+  },
+  task: {
+    kind: (b) => b.kind,
+    body: (c) => {
+      const b = c.self;
+      return `${c.p('intent')}
+      <div class="lbl">Files</div>
+      <ul class="paths">${c.each('files', (f, cls) => `<li class="${cls}">${glyph(f.op)}<span>${esc(f.path)}${f.note ? ` <span class="n">${inline(f.note)}</span>` : ''}</span></li>`)}</ul>
+      ${b.implements.length ? `<div class="lbl">Implements</div><div class="chips">${c.each('implements', (id, cls) => refChip(id, cls))}</div>` : ''}
+      ${b.preserve?.length ? `<div class="callout"><div class="lbl">Preserve</div><ul>${c.each('preserve', (x, cls) => `<li class="${cls}">${inline(x)}</li>`)}</ul></div>` : ''}
+      ${b.contract?.length ? `<div class="lbl">Contract</div><ul>${c.each('contract', (x, cls) => `<li class="${cls}">${inline(x)}</li>`)}</ul>` : ''}
+      ${b.tests ? `<div class="lbl">Tests, written first</div><div class="small"><code>${esc(b.tests.file)}</code>${b.tests.seam ? `, faking ${c.t('tests.seam')}` : ''}</div>
+        <ul>${c.each('tests.cases', (x, cls) => `<li class="${cls}">${inline(x)}</li>`)}</ul>` : ''}
+      ${snippetsDiff(c, 'code')}
+      <div class="lbl">Verify</div>
+      <dl class="verify"><dt>Run</dt><dd><code>${c.t('verify.command')}</code></dd><dt>Expect</dt><dd>${c.t('verify.expect')}</dd>
+        ${b.verify.failsBefore ? `<dt>Fails first with</dt><dd>${c.t('verify.failsBefore')}</dd>` : ''}
+        ${b.commit ? `<dt>Commit</dt><dd>${c.t('commit')}</dd>` : ''}</dl>`;
+    },
+  },
+};
+
+// Snippets are compared by position, and each body is line-diffed.
+function snippetsDiff(c, path) {
+  const mine = get(c.self, path) || [];
+  if (!mine.length) return '';
+  return mine.map((s, i) => {
+    const sub = ctxAt(c, `${path}.${i}`);
+    return `<div>${s.title ? `<div class="lbl">${inline(s.title)}</div>` : ''}${sub.code('body')}</div>`;
+  }).join('');
+}
+// A child context rooted at `path`, keeping the parent's comparison.
+function ctxAt(c, path) {
+  return ctx(get(c.self, path), c.other ? get(c.other, path) || { body: '' } : null, c.side);
+}
+
+const title = (b) => b.title || b.name || b.id;
+
+function taskStatus(id) {
+  const ex = D.execution;
+  if (!ex || ex.planRev !== state.rev.plan) return '';
+  const t = ex.tasks.find((x) => x.id === id);
+  const devs = ex.deviations.filter((x) => x.task === id);
+  return (t ? tag(t.status, t.status) : '') +
+    (devs.length ? ` <button class="mini" data-go="${esc(devs[0].id)}">deviated${devs.length > 1 ? ' ×' + devs.length : ''}</button>` : '');
+}
+
+// status: 'added' | 'changed' | 'removed' | ''. `old` is the same block in the previous revision.
+function blockHTML(sec, b, status, old, index) {
+  const R = BLOCKS[b.type];
+  const key = `${sec}/${b.id}`;
+  const comparing = status === 'changed' && state.compare.has(key);
+  const v = state.rev[sec];
+  const c = comparing ? ctx(b, old, 'new') : ctx(b);
+  const nameKey = b.title ? 'title' : 'name';
+  const renamed = comparing && title(old) !== title(b);
+  const body = !R
+    ? `<pre><code>${esc(JSON.stringify(b, null, 2))}</code></pre>`
+    : comparing
+      ? `<div class="cmp">
+          <div><div class="side">v${v - 1}</div>${renamed ? `<div class="was">${ctx(old, b, 'old').t(nameKey)}</div>` : ''}${R.body(ctx(old, b, 'old'))}</div>
+          <div><div class="side">v${v}</div>${renamed ? `<div class="was">${c.t(nameKey)}</div>` : ''}${R.body(c)}</div></div>`
+      : R.body(c);
+  const head = `<div class="bh">
+      <h3>${inline(title(b))}</h3>
+      <span class="kind">${esc(R ? R.kind(b) : b.type)}</span>
+      ${b.type === 'task' ? tag(b.gate, b.gate === 'auto' ? 'runs unattended' : 'stops: ' + b.gate) + taskStatus(b.id) : ''}
+      ${status ? tag(status, status === 'added' ? `new in v${v}` : status === 'changed' ? `changed in v${v}` : `removed in v${v}`) : ''}
+      ${status === 'changed' ? `<button class="mini" data-compare="${esc(key)}">${comparing ? 'Hide comparison' : 'Compare with v' + (v - 1)}</button>` : ''}
+      ${status === 'removed' ? '' : flagCtl(sec, b.id)}
+    </div>
+    ${b.type === 'task' && b.gateReason ? `<div class="small muted" style="margin:-2px 0 8px">Needs you: ${inline(b.gateReason)}</div>` : ''}`;
+  const gone = status === 'removed';
+  const op = gone ? 'gone' : R?.op?.(b) || '';
+  const gutter = b.type === 'task' && !gone ? `<span class="num">${index + 1}</span>` : glyph(op);
+  return `<article class="blk ${gone ? 'removed' : ''} ${b.type}" id="b-${esc(b.id)}" data-op="${gone ? 'remove' : op}">
+    <div class="gut">${gutter}</div>
+    <div class="main">${head}${body}</div></article>`;
+}
+
+// ---------- versioned sections ----------
+function sectionModel(name) {
+  const all = revs(name), i = state.rev[name] - 1, rev = all[i], prev = all[i - 1];
+  const diffing = state.changes && prev;
+  const rows = rev.blocks.map((b) => {
+    const old = diffing ? prev.blocks.find((x) => x.id === b.id) : null;
+    const status = !diffing ? '' : !old ? 'added' : JSON.stringify(old) !== JSON.stringify(b) ? 'changed' : '';
+    return { b, old, status };
+  });
+  if (diffing) {
+    const now = new Set(rev.blocks.map((b) => b.id));
+    prev.blocks.forEach((b, p) => {
+      if (now.has(b.id)) return;
+      // Keep a removed block where it used to sit: after its nearest surviving predecessor.
+      let at = 0;
+      for (let k = p - 1; k >= 0; k--) {
+        const j = rows.findIndex((r) => r.b.id === prev.blocks[k].id);
+        if (j >= 0) { at = j + 1; break; }
+      }
+      rows.splice(at, 0, { b, old: null, status: 'removed' });
+    });
+  }
+  return { rev, prev, all: rows, rows: state.onlyChanged && diffing ? rows.filter((r) => r.status) : rows };
+}
+
+function revBar(name) {
+  const all = revs(name);
+  if (all.length < 2) return '';
+  const v = state.rev[name];
+  return `<div class="revbar">
+    <div class="seg" role="group" aria-label="Revision">${all.map((r) =>
+      `<button data-rev="${name}:${r.v}" aria-pressed="${r.v === v}">v${r.v}</button>`).join('')}</div>
+    ${v > 1 ? `<label><input type="checkbox" data-toggle="changes" ${state.changes ? 'checked' : ''}> Show what changed from v${v - 1}</label>
+    <label><input type="checkbox" data-toggle="onlyChanged" ${state.onlyChanged ? 'checked' : ''} ${state.changes ? '' : 'disabled'}> Changed blocks only</label>` : ''}
+    <span class="small muted">${esc(all[v - 1].date)}</span>
+  </div>`;
+}
+
+const fact = (label, value) => (value ? `<dt>${label}</dt><dd>${inline(value)}</dd>` : '');
+
+function frontier(tasks) {
+  const i = tasks.findIndex((t) => t.gate !== 'auto');
+  if (i < 0) return `All ${tasks.length} tasks run unattended.`;
+  const t = tasks[i], why = `${t.gate}: ${t.gateReason}`;
+  if (i === 0) return `Task 1 needs you before anything runs (${why}).`;
+  return `Tasks 1–${i} run unattended. Task ${i + 1} needs you (${why}).`;
+}
+function fileCounts(tasks) {
+  const seen = new Map();
+  for (const t of tasks) for (const f of t.files) if (f.op !== 'test' && !seen.has(f.path)) seen.set(f.path, f.op);
+  const n = (op) => [...seen.values()].filter((x) => x === op).length;
+  return { create: n('create'), modify: n('modify'), del: n('delete'), list: [...seen] };
+}
+
+function sectionHead(name, rev) {
+  if (name === 'spec') {
+    return `<dl class="facts-grid">${fact('Summary', rev.summary)}${fact('Verification', rev.verification)}${fact('Review', rev.review)}</dl>`;
+  }
+  if (name === 'foundation') {
+    return `<dl class="facts-grid">${fact('Summary', rev.summary)}${fact('Hardest to change later', rev.hardestToChange)}
+      ${fact('Riskiest invariant', rev.riskiestInvariant)}${fact('Ruled out', rev.ruledOut)}${fact('Review', rev.review)}</dl>`;
+  }
+  const fc = fileCounts(rev.blocks);
+  return `<dl class="facts-grid">${fact('Approach', rev.approach)}${fact('How far it runs alone', frontier(rev.blocks))}
+      ${fact('Checks', rev.verify)}${fact('Review', rev.review)}
+      <dt>Files</dt><dd>${fc.create} created, ${fc.modify} modified, ${fc.del} deleted
+        <details><summary>Show the file map</summary><ul class="paths" style="margin-top:6px">${
+          fc.list.map(([path, op]) => `<li>${glyph(op)}<span>${esc(path)}</span></li>`).join('')}</ul></details></dd></dl>
+    ${rev.traps?.length ? `<div class="callout" style="margin-bottom:18px"><div class="lbl">Riskiest traps</div><ul>${rev.traps.map((x) => `<li>${inline(x)}</li>`).join('')}</ul></div>` : ''}`;
+}
+
+// The whole section in a few lines; every row links to its block below.
+function glance(name, rows) {
+  const link = (r) => `<button class="lnk ${r.status === 'removed' ? 'gone' : ''}" data-go="${esc(r.b.id)}">${inline(title(r.b))}</button>`;
+  const mark = (r) => glyph(r.status === 'removed' ? 'gone' : BLOCKS[r.b.type]?.op?.(r.b) || '');
+  const revTag = (r) => (r.status ? tag(r.status, r.status === 'added' ? 'new' : r.status) : '');
+  let body, also = '';
+  if (name === 'spec') {
+    const changes = rows.filter((r) => r.b.type === 'change'), rest = rows.filter((r) => r.b.type !== 'change');
+    body = [...new Set(changes.map((r) => r.b.area))].map((a) => changes.filter((r) => r.b.area === a).map((r, i) =>
+      `<tr><td class="ga">${i === 0 ? AREA[a] : ''}</td><td class="gg">${mark(r)}</td><td>${link(r)}</td><td class="gs">${inline(r.b.summary)}</td><td class="gr">${revTag(r)}</td></tr>`).join('')).join('');
+    if (rest.length) also = `<div class="also">Also covers: ${rest.map((r) => `${link(r)} ${revTag(r)}`).join(', ')}</div>`;
+  } else if (name === 'plan') {
+    let n = 0;
+    body = rows.map((r) => `<tr><td class="ga">${r.status === 'removed' ? '' : ++n}</td><td>${link(r)}</td><td class="ga">${esc(r.b.kind)}</td>
+      <td>${tag(r.b.gate, r.b.gate === 'auto' ? 'runs unattended' : 'stops: ' + r.b.gate)}</td><td>${taskStatus(r.b.id)}</td><td class="gr">${revTag(r)}</td></tr>`).join('');
+  } else {
+    body = rows.map((r) => `<tr><td class="gg">${mark(r)}</td><td>${link(r)}</td><td class="ga">${esc(BLOCKS[r.b.type]?.kind(r.b) || r.b.type)}</td><td class="gr">${revTag(r)}</td></tr>`).join('');
+  }
+  return `<div class="glance"><div class="scroll"><table><tbody>${body}</tbody></table></div>${also}</div>`;
+}
+
+function vSection(name) {
+  const { rev, rows, all } = sectionModel(name);
+  const railItems = rows.map(({ b, status }) =>
+    `<button data-go="${esc(b.id)}" class="${status === 'removed' ? 'gone' : ''}">${glyph(status === 'removed' ? 'gone' : BLOCKS[b.type]?.op?.(b) || '')}<span>${inline(title(b))}</span></button>`).join('');
+  let n = -1;
+  return {
+    rail: railItems,
+    main: `${revBar(name)}
+      ${rev.reason ? `<div class="why"><div class="lbl">Why v${rev.v} exists</div><div class="prose">${prose(rev.reason)}</div></div>` : ''}
+      ${sectionHead(name, rev)}
+      ${glance(name, all)}
+      ${rows.length ? '' : '<p class="muted">Nothing changed in this revision.</p>'}
+      ${rows.map(({ b, old, status }) => blockHTML(name, b, status, old, status === 'removed' ? 0 : ++n)).join('')}`,
+  };
+}
+
+// ---------- overview ----------
+function queueHTML() {
+  const card = (kicker, id, heading, detail, key) => `<div class="q"><div><div class="qk">${kicker}</div>
+    <h3><button class="lnk" data-go="${esc(id)}">${inline(heading)}</button></h3>${detail}</div>${rc(key)}</div>`;
+  const out = [];
+  for (const x of D.decisions) {
+    if (x.kind !== 'auto' || x.status !== 'pending') continue;
+    out.push(card(`Decided for you, during ${x.phase}`, x.id, x.title,
+      `<div class="small">${inline(x.decision)} <span class="muted">${inline(x.why)}</span></div>`, 'decision:' + x.id));
+  }
+  for (const v of latest('spec')?.veto || []) out.push(card('Worth a veto if you disagree', v.ref, v.text, '', 'veto:' + v.ref));
+  for (const x of D.execution?.deviations || []) {
+    if (x.impact === 'none') continue;
+    out.push(card(`Built differently from the plan ${tag(x.impact, x.impact === 'spec-change' ? 'changes the spec' : 'needs a follow-up')}`,
+      x.id, x.actual, `<div class="small muted">Planned: ${inline(x.planned)}</div>`, 'deviation:' + x.id));
+  }
+  return out.join('');
+}
+
+function vOverview() {
+  const b = D.brief, spec = latest('spec'), plan = latest('plan'), ex = D.execution;
+  const changes = (spec?.blocks || []).filter((x) => x.type === 'change');
+  const areas = [...new Set(changes.map((x) => x.area))];
+  const total = reviewItems().length;
+  const hist = VERSIONED.flatMap((n) => revs(n).filter((r) => r.reason).map((r) => ({ n, r })));
+  let exec = '';
+  if (ex) {
+    const count = (s) => ex.tasks.filter((t) => t.status === s).length;
+    const fails = ex.verification.filter((x) => x.result === 'fail').length;
+    const waiting = ex.tasks.filter((t) => t.status === 'blocked');
+    exec = `<h2>Where execution stands</h2>
+      <div class="stat">${count('done')} of ${ex.tasks.length} tasks done${waiting.length ? `, ${waiting.length} stopped` : ''}.
+        ${ex.deviations.length} deviation${ex.deviations.length === 1 ? '' : 's'} from the plan.
+        ${fails ? `${fails} check${fails === 1 ? '' : 's'} failing.` : 'No checks failing.'}</div>
+      ${waiting.map((t) => `<div class="stat">${tag('blocked', 'stopped')} <button class="lnk" data-go="${esc(t.id)}">${inline(TITLES.get(t.id) || t.id)}</button>: ${inline(t.note)}</div>`).join('')}`;
+  }
+  return {
+    rail: '',
+    main: `<p class="lede">${inline(b.what)}</p>
+    <div class="prose muted" style="margin-bottom:12px"><p>${inline(b.why)}</p></div>
+
+    ${changes.length ? `<h2>What changes</h2><ul class="shape">${areas.map((a) => changes.filter((x) => x.area === a).map((x, i) =>
+      `<li><span class="area">${i === 0 ? AREA[a] : ''}</span>${glyph(x.op)}<button class="lnk" data-go="${esc(x.id)}">${inline(x.title)}</button></li>`).join('')).join('')}</ul>` : ''}
+
+    ${total ? `<h2>Needs your eyes <span class="count ${answered() < total ? 'hot' : ''}" id="qcount">${answered()} of ${total}</span></h2>${queueHTML()}` : ''}
+
+    ${plan ? `<h2>How it gets built</h2><div class="stat">${plan.blocks.length} tasks. ${inline(frontier(plan.blocks))}</div>
+      <div class="stat muted">${(() => { const f = fileCounts(plan.blocks); return `${f.create} files created, ${f.modify} modified, ${f.del} deleted.`; })()}</div>` : ''}
+    ${exec}
+
+    <h2>Ground rules</h2>
+    <div class="cols2">
+      <div><div class="lbl">Constraints</div><ul>${b.constraints.map((x) => `<li>${inline(x.text)} <span class="muted small">(${inline(x.source)})</span></li>`).join('')}</ul></div>
+      ${b.outOfScope?.length ? `<div><div class="lbl">Out of scope</div><ul>${b.outOfScope.map((x) => `<li>${inline(x.text)} <span class="muted small">(${inline(x.why)})</span></li>`).join('')}</ul></div>` : ''}
+    </div>
+    ${b.qa?.length ? `<details><summary>Discovery questions and answers (${b.qa.length})</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>Question</th><th>Answer</th><th>So</th></tr></thead><tbody>${
+      b.qa.map((x) => `<tr><td>${inline(x.q)}</td><td>${inline(x.a)}</td><td>${x.implication ? inline(x.implication) : ''}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    ${b.pointers?.length ? `<details><summary>Pointers (${b.pointers.length})</summary><ul class="paths" style="margin-top:8px">${b.pointers.map((x) => `<li><span class="n">${inline(x.label)}</span><span>${esc(x.ref)}</span></li>`).join('')}</ul></details>` : ''}
+
+    ${hist.length ? `<h2>Revisions</h2><ul>${hist.map(({ n, r }) =>
+      `<li><button class="lnk" data-tab="${n}" data-setrev="${r.v}">${n[0].toUpperCase() + n.slice(1)} v${r.v}</button> <span class="muted small">${esc(r.date)}</span><br>${inline(r.reason)}</li>`).join('')}</ul>` : ''}`,
+  };
+}
+
+// ---------- decisions ----------
+function decisionHTML(x) {
+  const reviewable = x.kind === 'auto' && x.status === 'pending';
+  return `<article class="blk" id="b-${esc(x.id)}" data-op=""><div class="gut"></div><div class="main">
+    <div class="bh"><h3>${inline(x.title)}</h3>
+      <span class="kind">${x.kind === 'auto' ? `decided for you, during ${x.phase}` : 'architecture'}</span>
+      ${tag(x.status, x.status)}${x.reversible ? tag('plain', x.reversible === 'easy' ? 'easy to reverse' : x.reversible === 'costly' ? 'costly to reverse' : 'not reversible') : ''}</div>
+    <div class="prose"><p><strong>${inline(x.decision)}</strong></p><p>${inline(x.why)}</p></div>
+    ${x.alternatives?.length ? `<div class="lbl">Options it beat</div><div class="scroll"><table><tbody>${
+      x.alternatives.map((a) => `<tr><td style="width:42%">${inline(a.option)}</td><td class="muted">${inline(a.rejected)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${x.supersededBy ? `<div class="small" style="margin-top:8px">Replaced by <button class="lnk" data-go="${esc(x.supersededBy)}">${inline(D.decisions.find((y) => y.id === x.supersededBy).decision)}</button></div>` : ''}
+    ${x.relates?.length ? `<div class="lbl">Shapes</div><div class="chips">${x.relates.map((id) => refChip(id)).join('')}</div>` : ''}
+    ${reviewable ? rc('decision:' + x.id) : ''}</div></article>`;
+}
+function vDecisions() {
+  const auto = D.decisions.filter((x) => x.kind === 'auto');
+  const arch = D.decisions.filter((x) => x.kind === 'architectural');
+  const live = arch.filter((x) => x.status !== 'superseded'), dead = arch.filter((x) => x.status === 'superseded');
+  return {
+    rail: D.decisions.map((x) => `<button data-go="${esc(x.id)}" class="${x.status === 'superseded' ? 'gone' : ''}"><span>${inline(x.title)}</span></button>`).join(''),
+    main: `${auto.length ? `<h2>Decided for you</h2><p class="muted prose" style="margin-bottom:14px">Calls the agent made instead of stopping to ask. Pending ones are waiting on your answer.</p>${auto.map(decisionHTML).join('')}` : ''}
+      ${live.length ? `<h2>Architecture</h2>${live.map(decisionHTML).join('')}` : ''}
+      ${dead.length ? `<h2>Superseded</h2>${dead.map(decisionHTML).join('')}` : ''}
+      ${D.decisions.length ? '' : '<p class="muted">No decisions recorded.</p>'}`,
+  };
+}
+
+// ---------- execution ----------
+const KIND_TEXT = { 'api-mismatch': 'API differed from the plan', version: 'Version difference', scope: 'Scope change', blocked: 'Blocked', other: 'Other' };
+const IMPACT_TEXT = { none: 'no impact', 'follow-up': 'needs a follow-up', 'spec-change': 'changes the spec' };
+
+function vExecution() {
+  const ex = D.execution, plan = revs('plan').find((r) => r.v === ex.planRev);
+  const order = ['spec-change', 'follow-up', 'none'];
+  const devs = [...ex.deviations].sort((a, b) => order.indexOf(a.impact) - order.indexOf(b.impact));
+  return {
+    rail: devs.map((x) => `<button data-go="${esc(x.id)}"><span>${inline(x.actual)}</span></button>`).join(''),
+    main: `<dl class="facts-grid"><dt>Plan</dt><dd>v${ex.planRev}, frozen when execution started</dd>
+      <dt>Started</dt><dd>${esc(ex.started)}${ex.finished ? `, finished ${esc(ex.finished)}` : ', still open'}</dd></dl>
+
+    <h2>Deviations from the plan <span class="count">${devs.length}</span></h2>
+    ${devs.length ? '' : '<p class="muted">Built exactly as planned.</p>'}
+    ${devs.map((x) => `<article class="blk dev" id="b-${esc(x.id)}" data-op=""><div class="gut"></div><div class="main">
+      <div class="bh"><h3>${inline(KIND_TEXT[x.kind])}</h3>
+        <span class="kind">in <button class="lnk" data-go="${esc(x.task)}">${inline(TITLES.get(x.task) || x.task)}</button></span>
+        ${tag(x.impact, IMPACT_TEXT[x.impact])}</div>
+      <div class="cmp"><div><div class="side">Planned</div>${inline(x.planned)}</div><div><div class="side">Built</div>${inline(x.actual)}</div></div>
+      <div class="lbl">Why</div><div class="prose">${prose(x.why)}</div>
+      ${x.followUp ? `<div class="lbl">Follow-up</div><div class="prose">${prose(x.followUp)}</div>` : ''}
+      ${x.impact !== 'none' ? rc('deviation:' + x.id) : ''}</div></article>`).join('')}
+
+    <h2>Tasks</h2>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Task</th><th>Status</th><th>Commit</th><th>Note</th></tr></thead><tbody>${
+      (plan?.blocks || []).map((t, i) => {
+        const s = ex.tasks.find((x) => x.id === t.id) || { status: 'pending' };
+        return `<tr><td>${i + 1}</td><td><button class="lnk" data-go="${esc(t.id)}">${inline(t.title)}</button></td><td>${tag(s.status, s.status)}</td>
+          <td>${s.commit ? `<code class="nw">${esc(s.commit)}</code>` : ''}</td><td>${s.note ? inline(s.note) : ''}</td></tr>`;
+      }).join('')}</tbody></table></div>
+
+    <h2>Checks</h2>
+    <div class="scroll"><table><thead><tr><th>Check</th><th>Result</th><th>Command</th><th>Detail</th></tr></thead><tbody>${
+      ex.verification.map((x) => `<tr><td>${inline(x.name)}</td><td>${tag(x.result, x.result)}</td><td>${x.command ? `<code class="nw">${esc(x.command)}</code>` : ''}</td><td>${x.detail ? inline(x.detail) : ''}</td></tr>`).join('')}</tbody></table></div>`,
+  };
+}
+
+function shot(src, caption) {
+  return `<figure><button data-zoom="${esc(caption)}" aria-label="Enlarge: ${esc(caption)}"><img src="${src}" alt="${esc(caption)}" loading="lazy"></button><figcaption>${esc(caption)}</figcaption></figure>`;
+}
+function vScreens() {
+  const groups = new Map();
+  for (const s of D.execution.screens) {
+    const k = s.block || '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(s);
+  }
+  return {
+    rail: '',
+    main: [...groups].map(([block, list]) => `<h2>${block ? inline(TITLES.get(block) || block) : 'Other screens'}</h2>
+      ${block ? `<p class="small" style="margin:-6px 0 12px"><button class="lnk" data-go="${esc(block)}">Open in the spec</button></p>` : ''}
+      ${list.filter((s) => s.baselineSrc).map((s) => `<div class="shots pair" style="margin-bottom:14px">
+        ${shot(s.baselineSrc, `Before, ${s.viewport || ''}`)}${shot(s.src, `After, ${s.viewport || ''}`)}</div>
+        ${s.note ? `<p class="small muted">${inline(s.note)}</p>` : ''}`).join('')}
+      <div class="shots">${list.filter((s) => !s.baselineSrc).map((s) =>
+        shot(s.src, [s.viewport, s.note].filter(Boolean).join('. ') || s.title)).join('')}</div>`).join(''),
+  };
+}
+
+function vExtra(x) {
+  return {
+    rail: x.blocks.map((b) => `<button data-go="${esc(b.id)}"><span>${inline(title(b))}</span></button>`).join(''),
+    main: x.blocks.map((b) => {
+      const R = BLOCKS[b.type];
+      return `<article class="blk" id="b-${esc(b.id)}" data-op=""><div class="gut"></div><div class="main">
+        <div class="bh"><h3>${inline(title(b))}</h3></div>${R.body(ctx(b))}</div></article>`;
+    }).join(''),
+  };
+}
+
+// ---------- shell ----------
+function tabs() {
+  const pendingAuto = D.decisions.filter((x) => x.kind === 'auto' && x.status === 'pending').length;
+  const list = [{ id: 'overview', label: 'Overview', view: vOverview }];
+  const sec = (name, label) => {
+    if (D[name]) list.push({ id: name, label, n: revs(name).length > 1 ? 'v' + revs(name).length : '', view: () => vSection(name) });
+  };
+  sec('foundation', 'Foundation');
+  sec('spec', 'Spec');
+  list.push({ id: 'decisions', label: 'Decisions', n: pendingAuto || '', hot: pendingAuto > 0, view: vDecisions });
+  sec('plan', 'Plan');
+  if (D.execution) {
+    list.push({ id: 'execution', label: 'Execution', n: D.execution.deviations.length || '', view: vExecution });
+    if (D.execution.screens?.length) list.push({ id: 'screens', label: 'Screens', n: D.execution.screens.length, view: vScreens });
+  }
+  for (const x of D.extras || []) {
+    list.push({ id: 'x-' + x.id, label: x.title, view: () => vExtra(x) });
+    for (const b of x.blocks) { HOME.set(b.id, 'x-' + x.id); TITLES.set(b.id, title(b)); }
+  }
+  return list;
+}
+const TABS = tabs();
+const STATUS = { planning: 'Planning', 'awaiting-approval': 'Awaiting approval', executing: 'Executing', 'needs-you': 'Needs you', done: 'Done' };
+
+function renderMast() {
+  const m = D.meta, total = reviewItems().length;
+  const flags = Object.keys(review).filter((k) => k.startsWith('flag:')).length;
+  document.getElementById('mast').innerHTML = `<h1>${esc(m.title)}</h1>
+    <div class="facts">${m.ticket ? (m.ticketUrl ? `<a href="${esc(m.ticketUrl)}" target="_blank" rel="noopener">${esc(m.ticket)}</a>` : `<span>${esc(m.ticket)}</span>`) : ''}
+      <span>${tag(m.status === 'needs-you' ? 'blocked' : m.status === 'done' ? 'done' : 'plain', STATUS[m.status])}</span>
+      <span>Oversight: ${esc(m.oversight)}</span><span>Updated ${esc(m.updated || m.opened)}</span></div>
+    <button class="btn primary" data-export>Copy review${total || flags ? ` (${answered()} of ${total}${flags ? `, ${flags} flagged` : ''})` : ''}</button>
+    <button class="btn" data-theme aria-label="Switch between light and dark">Light / dark</button>`;
+}
+
+function render() {
+  const cur = TABS.find((t) => t.id === state.tab) || TABS[0];
+  document.getElementById('tabs').innerHTML = TABS.map((t) =>
+    `<button class="tab" role="tab" data-tab="${t.id}" aria-selected="${t.id === cur.id}" tabindex="${t.id === cur.id ? 0 : -1}">${esc(t.label)}${
+      t.n ? `<span class="count ${t.hot ? 'hot' : ''}">${t.n}</span>` : ''}</button>`).join('');
+  const v = cur.view();
+  document.getElementById('rail').innerHTML = v.rail;
+  document.getElementById('wrap').classList.toggle('solo', !v.rail);
+  document.getElementById('main').innerHTML = v.main;
+  renderMast();
+}
+
+function go(id) {
+  const home = HOME.get(id);
+  if (!home) return;
+  // A block already on screen is scrolled to in place, so a removed block stays in this revision's view.
+  const here = home === state.tab && document.getElementById('b-' + id);
+  if (here) {
+    here.scrollIntoView({ block: 'start' });
+    here.classList.remove('flash');
+    void here.offsetWidth;
+    return here.classList.add('flash');
+  }
+  if (VERSIONED.includes(home)) {
+    // Jump to the newest revision that still has the block.
+    const hit = [...revs(home)].reverse().find((r) => r.blocks.some((b) => b.id === id));
+    state.rev[home] = hit.v;
+    state.onlyChanged = false;
+  }
+  state.tab = home;
+  render();
+  history.replaceState(null, '', `#${home}/${id}`);
+  const el = document.getElementById('b-' + id);
+  if (!el) return;
+  el.scrollIntoView({ block: 'start' });
+  el.classList.add('flash');
+}
+
+function setTab(id) {
+  state.tab = id;
+  history.replaceState(null, '', '#' + id);
+  render();
+  window.scrollTo(0, 0);
+}
+
+function refreshReview(key) {
+  saveReview();
+  document.querySelectorAll('[data-rk]').forEach((el) => {
+    if (el.dataset.rk !== key) return;
+    if ('flag' in el.dataset) { const [, rest] = key.split(':'); const [sec, id] = rest.split('/'); el.outerHTML = flagCtl(sec, id); }
+    else el.outerHTML = rc(key);
+  });
+  renderMast();
+  const qc = document.getElementById('qcount');
+  if (qc) { const total = reviewItems().length; qc.textContent = `${answered()} of ${total}`; qc.classList.toggle('hot', answered() < total); }
+}
+
+const dlg = document.getElementById('dlg');
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('button, [data-go]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.go) return go(d.go);
+  if (d.tab) { if (d.setrev) state.rev[d.tab] = Number(d.setrev); return setTab(d.tab); }
+  if (d.rev) { const [name, v] = d.rev.split(':'); state.rev[name] = Number(v); return render(); }
+  if (d.compare) { state.compare.has(d.compare) ? state.compare.delete(d.compare) : state.compare.add(d.compare); return render(); }
+  if (d.verdict) {
+    const key = el.closest('[data-rk]').dataset.rk;
+    if (review[key]?.v === d.verdict) delete review[key];
+    else review[key] = { v: d.verdict, note: review[key]?.note || '' };
+    refreshReview(key);
+    if (d.verdict === 'no') document.querySelector(`[data-rk="${CSS.escape(key)}"] .rn`)?.focus();
+    return;
+  }
+  if ('flagbtn' in d) {
+    const key = el.closest('[data-rk]').dataset.rk;
+    if (review[key]) delete review[key]; else review[key] = { v: 'flag', note: '' };
+    refreshReview(key);
+    return document.querySelector(`[data-rk="${CSS.escape(key)}"] .rn`)?.focus();
+  }
+  if ('zoom' in d) {
+    dlg.innerHTML = `<img src="${el.querySelector('img').src}" alt="${esc(d.zoom)}"><div class="drow"><span class="small muted" style="margin-right:auto">${esc(d.zoom)}</span><button class="btn" data-close>Close</button></div>`;
+    return dlg.showModal();
+  }
+  if ('export' in d) {
+    dlg.innerHTML = `<h3 style="margin-bottom:4px">Your review</h3><p class="small muted">Paste this back to Claude. It names every item you accepted, pushed back on, flagged or skipped.</p>
+      <textarea readonly aria-label="Review text">${esc(reviewText())}</textarea>
+      <div class="drow"><span class="small muted" id="copied" role="status"></span><button class="btn" data-close>Close</button><button class="btn primary" data-copy>Copy</button></div>`;
+    return dlg.showModal();
+  }
+  if ('copy' in d) {
+    const ta = dlg.querySelector('textarea');
+    const done = () => { document.getElementById('copied').textContent = 'Copied'; };
+    // Clipboard API is unavailable on some file:// origins; select-and-copy is the fallback.
+    (navigator.clipboard?.writeText(ta.value) || Promise.reject()).then(done, () => { ta.select(); document.execCommand('copy'); done(); });
+    return;
+  }
+  if ('close' in d) return dlg.close();
+  if ('theme' in d) {
+    const dark = document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === 'dark'
+      : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('dossier-theme', document.documentElement.dataset.theme); } catch {}
+  }
+});
+document.addEventListener('change', (e) => {
+  const k = e.target.dataset.toggle;
+  if (k) { state[k] = e.target.checked; render(); }
+});
+document.addEventListener('input', (e) => {
+  if (!e.target.classList.contains('rn')) return;
+  const key = e.target.closest('[data-rk]').dataset.rk;
+  if (review[key]) { review[key].note = e.target.value; saveReview(); }
+});
+document.getElementById('tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const i = TABS.findIndex((t) => t.id === state.tab);
+  const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length];
+  setTab(next.id);
+  document.querySelector(`.tab[data-tab="${next.id}"]`).focus();
+});
+
+try { const t = localStorage.getItem('dossier-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+const [hashTab, hashId] = location.hash.slice(1).split('/');
+if (hashId && HOME.has(hashId)) go(hashId);
+else { if (TABS.some((t) => t.id === hashTab)) state.tab = hashTab; render(); }
+</script>
+</body>
+</html>

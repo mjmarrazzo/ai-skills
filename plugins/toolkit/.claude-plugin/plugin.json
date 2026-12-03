@@ -1,6 +1,6 @@
 {
   "name": "toolkit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Cross-cutting utilities — fdm, claude-usage. Functional domain modeling discipline and Claude subscription usage checks.",
   "author": {
     "name": "mjmarrazzo"
