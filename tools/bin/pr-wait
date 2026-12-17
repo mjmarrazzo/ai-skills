@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// Blocks until a PR needs action, then prints one JSON event and exits with its code.
+// 0 ready · 10 checks-failed · 11 activity · 12 conflict · 13 draft-green · 20 closed · 30 timeout (call again) · 31 deadline passed · 2 error.
+// The decision is pure (../pr-wait/decide.mjs); this file only polls gh.
+import { execFileSync } from 'node:child_process';
+import { decide, summarize, EXIT } from '../pr-wait/decide.mjs';
+
+const USAGE = `usage: pr-wait [<pr-number>] [--since <iso>] [--seen-fail <sha>] [--settle 10m] [--interval 60s] [--timeout 9m] [--deadline <iso>]
+  --since      ignore reviews and comments at or before this time (pass the last event's "now")
+  --seen-fail  head sha whose failed checks were already handled (pass the last event's "head")
+  --settle     quiet time after a push or "ready" before "ready" can fire, so bots can post (default 10m)
+  --timeout    give up this call after this long, exit 30 (default 9m; harness shell calls time out)
+  --deadline   stop for good after this time, exit 31`;
+
+const QUERY = `query($owner:String!,$name:String!,$num:Int!){viewer{login}repository(owner:$owner,name:$name){pullRequest(number:$num){
+ state isDraft mergeable reviewDecision url
+ commits(last:1){nodes{commit{oid committedDate statusCheckRollup{contexts(first:100){nodes{__typename
+  ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}
+ reviewThreads(first:100){nodes{isResolved}}
+ reviews(last:50){nodes{state submittedAt url author{login}}}
+ comments(last:50){nodes{createdAt url author{login}}}
+ timelineItems(itemTypes:[READY_FOR_REVIEW_EVENT],last:1){nodes{...on ReadyForReviewEvent{createdAt}}}}}}`;
+
+const UNITS = { s: 1e3, m: 60e3, h: 3600e3, d: 86400e3 };
+const ms = (v) => { const m = String(v).match(/^(\d+)([smhd])?$/); if (!m) throw new Error(`bad duration: ${v}`); return Number(m[1]) * UNITS[m[2] || 's']; };
+const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const sleep = (t) => new Promise((r) => setTimeout(r, t));
+const emit = (event, body, code) => { console.log(JSON.stringify({ event, ...body }, null, 2)); process.exit(code); };
+
+function parse(argv) {
+  const o = { settle: '10m', interval: '60s', timeout: '9m' };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '-h' || argv[i] === '--help') { console.log(USAGE); process.exit(0); }
+    if (argv[i].startsWith('--')) o[argv[i].slice(2)] = argv[++i];
+    else o.pr = argv[i];
+  }
+  return o;
+}
+
+try {
+  const o = parse(process.argv.slice(2));
+  const [owner, name] = gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']).trim().split('/');
+  const num = o.pr || gh(['pr', 'view', '--json', 'number', '--jq', '.number']).trim();
+  const until = Date.now() + ms(o.timeout);
+  const deadline = o.deadline ? Date.parse(o.deadline) : Infinity;
+  for (;;) {
+    const data = JSON.parse(gh(['api', 'graphql', '-f', `query=${QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `num=${num}`])).data;
+    const pr = data.repository.pullRequest;
+    const now = Date.now();
+    const e = decide(pr, data.viewer.login, { since: o.since, seenFail: o['seen-fail'], settleMs: ms(o.settle), now });
+    if (e) { const { event, ...rest } = e; emit(event, { pr: Number(num), url: pr.url, ...rest }, EXIT[event]); }
+    const waiting = { pr: Number(num), url: pr.url, ...summarize(pr), now: new Date(now).toISOString() };
+    if (now >= deadline) emit('deadline', waiting, 31);
+    if (now >= until) emit('timeout', waiting, EXIT.timeout);
+    await sleep(Math.min(ms(o.interval), until - now));
+  }
+} catch (err) {
+  console.error(`pr-wait: ${err.stderr?.toString().trim() || err.message}`);
+  process.exit(2);
+}

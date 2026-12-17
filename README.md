@@ -16,8 +16,9 @@ The installer links skills into `~/.claude/skills` (OpenCode reads it too) and `
 |---|---|---|
 | Plan | `spec` | an approved `dossier.json` with its HTML page |
 | Code | `build` | one commit per task, with progress, deviations and checks in the dossier |
-| PR | `ship` | gates run, review done, draft PR open, CI green; it never merges |
-| Review comments | `pr-review-triage` | fixes, plus a reply on each thread |
+| PR | `ship` | gates run, review done, draft PR open, CI green |
+| Merge | `land` | marked ready, review comments triaged, CI kept green, merged after one yes, branch and worktree removed |
+| Review comments | `pr-review-triage` | fixes, plus a reply on each thread (`land` loads it) |
 
 Loaded as needed: `fdm` (all code), `api-builder` and `data-model-builder` (the foundation), `research` (tech briefs and pre-task research), `plain` (plain-English rewrites). `claude-usage` is for the Claude Code subscription only.
 

@@ -1,6 +1,6 @@
 ---
 name: ship
-description: "Takes finished work on a branch to a draft PR that is ready for review, and keeps CI green. Runs the repo's gates, gets an independent review, opens the PR with gh, then triages failed checks. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging."
+description: "Takes finished work on a branch to a draft PR that is ready for review, and keeps CI green. Runs the repo's gates, gets an independent review, opens the PR with gh, then triages failed checks. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging (use land)."
 ---
 
 # ship
@@ -95,4 +95,4 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 
 1. With a dossier, run `D build F` so the page shows the gates and the PR.
 2. Report in at most 5 lines: PR URL, draft state, checks result, open findings the user chose to ship.
-3. End with: "For review comments on this PR, load the `pr-review-triage` skill."
+3. End with: "To take this PR to merged, load the `land` skill. For one round of review comments only, load the `pr-review-triage` skill."

@@ -97,6 +97,9 @@
         "pr": {
           "$ref": "#/$defs/text"
         },
+        "merged": {
+          "$ref": "#/$defs/text"
+        },
         "opened": {
           "$ref": "#/$defs/date"
         },

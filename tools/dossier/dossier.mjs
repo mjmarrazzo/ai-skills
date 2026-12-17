@@ -479,11 +479,12 @@ function guarded(doc) {
   const approved = (doc.meta.approvals || []).map((a) => `${a.section}:${a.v}`);
   const revs = Object.fromEntries(VERSIONED.flatMap((sec) => (doc[sec]?.revisions || [])
     .filter((r) => approved.includes(`${sec}:${r.v}`)).map((r) => [`${sec} v${r.v}`, JSON.stringify(r)])));
-  return { approvals: JSON.stringify(doc.meta.approvals || []), status: doc.meta.status, revs };
+  return { approvals: JSON.stringify(doc.meta.approvals || []), status: doc.meta.status, merged: doc.meta.merged, revs };
 }
 
 function checkGuarded(a, b) {
   if (a.approvals !== b.approvals) throw new Error('meta.approvals: write it with approve');
+  if (a.merged !== b.merged) throw new Error('meta.merged: write it with merged');
   if (a.status !== b.status && ['executing', 'done'].includes(b.status) && !(a.status === 'executing' && b.status === 'done')) {
     throw new Error(`meta.status ${b.status}: use approve (first run) or resume (after a stop)`);
   }
@@ -501,6 +502,15 @@ function resumeRun(doc) {
   if (doc.meta.status !== 'needs-you') throw new Error(`resume continues a stop (needs-you); meta.status is ${doc.meta.status}${doc.meta.status === 'planning' ? '. A section was revised: approve it, then approve the plan again' : ''}`);
   doc.meta.status = 'executing';
   return 'meta.status executing';
+}
+
+// The run ends here: a merged PR. Only this command sets meta.merged.
+function markMerged(doc, sha) {
+  if (!/^[0-9a-f]{7,40}$/.test(sha || '')) throw new Error('merged: give the merge commit sha');
+  if (!doc.meta.pr) throw new Error('merged: meta.pr is not set; ship opens the PR first');
+  doc.meta.merged = sha;
+  doc.meta.status = 'done';
+  return `merged at ${sha}; meta.status done`;
 }
 
 function approve(doc, section, v) {
@@ -633,6 +643,7 @@ const USAGE = `usage: dossier.mjs <command> ...
   resume   <dossier.json>                     continue after a stop (needs-you); refuses if the plan is not approved
   next-task <dossier.json> [--go <task-id>] [--repo <worktree>]   --repo on the first call binds the run to a worktree   claim the next task; JSON "state": ready | waiting | blocked | complete
   done     <dossier.json> <task-id> --commit <sha> [--note n] | --blocked <why> | --skipped <why>
+  merged   <dossier.json> <merge-sha>          the PR merged: records the sha, sets meta.status done
 
 path:  dotted keys; [n] is an index, [id] the item with that id, "latest" the newest revision.
        plan.latest.blocks[t3]   execution.tasks[t3]   decisions[d-queue-choice].status
@@ -653,7 +664,7 @@ function fail(errs, tail) {
 }
 
 const [cmd, file, ...rest] = process.argv.slice(2);
-const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'resume', 'find', ...Object.keys(EDITS)];
+const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'resume', 'merged', 'find', ...Object.keys(EDITS)];
 if (!COMMANDS.includes(cmd) || (!file && cmd !== 'find')) {
   console.error(USAGE);
   process.exit(2);
@@ -697,6 +708,8 @@ try {
       done = `${rest[0]} v${revise(doc, rest[0], flags(rest.slice(1)).reason)} opened`;
     } else if (cmd === 'next-task') {
       print = JSON.stringify(nextTask(doc, file, flags(rest)), null, 2);
+    } else if (cmd === 'merged') {
+      done = markMerged(doc, rest[0]);
     } else if (cmd === 'resume') {
       done = resumeRun(doc);
     } else if (cmd === 'approve') {

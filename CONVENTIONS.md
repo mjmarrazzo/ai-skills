@@ -10,7 +10,8 @@ skills/<name>/SKILL.md    one skill. Depth goes in skills/<name>/references/*.md
 agents/<name>.md          one subagent: neutral frontmatter + system prompt. install.mjs makes the harness files.
 models.json               tier -> model, per harness. The only place a model name appears.
 tools/dossier/            the dossier CLI and viewer.
-tools/bin/                small scripts skills call (parse-result, second-opinion).
+tools/bin/                small scripts skills call (parse-result, second-opinion, pr-wait).
+tools/pr-wait/            pr-wait's pure decision logic and its tests.
 install.mjs               links everything into ~/.ai-skills, ~/.claude, ~/.config/opencode.
 ```
 
@@ -22,6 +23,7 @@ Installed paths that skills may use:
 | `F` | the workspace's `dossier.json` |
 | `parse-result` | `~/.ai-skills/tools/bin/parse-result` |
 | `second-opinion` | `~/.ai-skills/tools/bin/second-opinion` (runner set by the user, in `~/.ai-skills-data/config.json`) |
+| `pr-wait` | `~/.ai-skills/tools/bin/pr-wait` (blocks until a PR needs action; exit code names the event) |
 | tech briefs | `~/.ai-skills-data/tech-briefs/` |
 
 ## Harness-neutral wording
