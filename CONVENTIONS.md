@@ -41,6 +41,8 @@ Never name a harness tool, a model, or a harness path. Use these phrases:
 
 Subagents are stateless. Give each one everything it needs in its launch text. Never plan to resume one.
 
+Some harnesses have no subagents (Codex). There, "Launch the `<agent>` agent" means: read `~/.ai-skills/agents/<agent>.md` and do that work inline, then write the same result block.
+
 ## Skill shape
 
 - Frontmatter: `name`, `description`. The description is at most 400 characters: what it does, the trigger phrases, one "Not for …" line. No overlap with another skill's triggers.

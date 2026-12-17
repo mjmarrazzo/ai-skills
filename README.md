@@ -8,7 +8,7 @@ Engineering skills that run in Claude Code and OpenCode, on Claude, GPT and Gemi
 node install.mjs
 ```
 
-The installer links skills into `~/.claude/skills` (OpenCode reads that directory too). It generates the agents for both harnesses from `agents/`, and links `doctrine/AGENTS.md` into `~/.config/opencode/`. It then prints one line to add to `~/.claude/CLAUDE.md`. Rerun it after any change to `agents/` or `models.json`.
+The installer links skills into `~/.claude/skills` (OpenCode reads it too) and `~/.codex/skills`. It points each harness's rules file at `doctrine/AGENTS.md`: as a symlink when the file is empty, otherwise as one appended line. It generates the agents for both harnesses from `agents/`, and links `doctrine/AGENTS.md` into `~/.config/opencode/`. Rerun it after any change to `agents/` or `models.json`.
 
 ## Flow
 
