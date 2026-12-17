@@ -44,7 +44,7 @@ it, `template.html` renders it.
 | `spec` | what is added, modified or removed, versioned | blueprint spec phase |
 | `decisions` | architectural choices, and calls the agent made for the user | every phase |
 | `plan` | tasks with files, traps, tests and verification, versioned | blueprint plan phase |
-| `execution` | task status, deviations from the plan, checks, screenshots | execute-plan, verify-before-done, ui-validation |
+| `execution` | task status, deviations from the plan, checks, screenshots | build, ship |
 | `extras` | any further tab (research) | anyone |
 
 Rules the validator adds on top of the schema:

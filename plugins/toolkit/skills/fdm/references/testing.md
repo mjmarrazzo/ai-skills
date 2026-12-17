@@ -463,4 +463,4 @@ The FDM version's test breaks only if "3 attempts in 24h" itself changes. That's
 
 - **Testing the I/O boundary in isolation.** Domain tests cover the domain; E2E covers the wiring. Repository translation logic — does the `pk`/`sk` get formatted correctly? does the response shape get stripped correctly? — is implicitly covered by E2E. If a team has no E2E pipeline, lightweight tests of the repository against a real local DB (testcontainers, ephemeral DynamoDB local, etc.) are a reasonable fill-in. The doctrine is silent here.
 - **Snapshot tests for component output.** Sometimes useful, often noisy. The Testing Library philosophy ("test what the user sees") tends to discourage snapshots in favor of explicit queries. Use them sparingly; prefer `getByRole` / `getByText` assertions.
-- **Visual regression testing.** Out of scope here — see the `ui-validation` skill for screenshot diffing.
+- **Visual regression testing.** Out of scope here. Playwright e2e covers the UI edge.

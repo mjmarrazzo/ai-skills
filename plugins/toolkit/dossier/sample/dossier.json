@@ -162,7 +162,7 @@
         "v": 1,
         "date": "2026-11-25",
         "summary": "A preferences table, two endpoints, a fan-out queue that pushes changes to the sender, and a Preferences screen.",
-        "verification": "Go unit and handler tests, a sender integration check against DynamoDB Local, and ui-validation screenshots of the new screen.",
+        "verification": "Go unit and handler tests, a sender integration check against DynamoDB Local, and Playwright e2e on the new screen.",
         "review": "sonnet reviewed, 2 findings open",
         "veto": [
           { "text": "A queue between account-service and the sender, to keep the sender off the preferences table.", "ref": "infra-fanout-queue" },
@@ -276,7 +276,7 @@
         "date": "2026-11-26",
         "reason": "Review dropped the fan-out queue (the sender reads preferences directly, behind a short cache) and replaced the whole-document PUT with a version-checked PATCH per preference.",
         "summary": "A preferences table, two endpoints, a direct cached read in the sender, and a Preferences screen.",
-        "verification": "Go unit and handler tests, a sender integration check against DynamoDB Local, and ui-validation screenshots of the new screen.",
+        "verification": "Go unit and handler tests, a sender integration check against DynamoDB Local, and Playwright e2e on the new screen.",
         "review": "sonnet reviewed, findings resolved",
         "veto": [
           { "text": "The sender reads the preferences table directly, which couples it to account-service's table.", "ref": "sender-honors-prefs" },
@@ -721,7 +721,7 @@
             },
             "verify": {
               "command": "npx vitest run src/routes/account/notifications",
-              "expect": "4 pass, then ui-validation screenshots at desktop and mobile",
+              "expect": "4 pass, then Playwright e2e at desktop and mobile",
               "failsBefore": "cannot resolve `./+page.svelte`"
             },
             "commit": "PROJ-4821: Add notification preferences screen"
@@ -741,7 +741,7 @@
             "intent": "Add a Notifications entry between Profile and Payment methods, shown only when `account.notificationPreferences` is on for the tenant.",
             "verify": {
               "command": "npx vitest run src/lib/account",
-              "expect": "existing nav tests pass, then a ui-validation screenshot against the current baseline"
+              "expect": "existing nav tests pass, then Playwright e2e on the nav"
             },
             "commit": "PROJ-4821: Add Notifications to account navigation"
           },
