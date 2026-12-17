@@ -34,7 +34,7 @@ The user names one comment only ("fix the typo on line 42")? Fix that one direct
 
 5. **Merge into one list.** Join inline comments on `databaseId`. GraphQL gives `isResolved`, `isOutdated` and the thread `id`.
    - Inline threads: keep only `isResolved == false`.
-   - Conversation comments (REST) have no `isResolved`. Never drop them for that. Keep each one by someone other than the PR author, unless a later comment already replies `Re: @<author>` to it.
+   - Conversation comments (REST) have no `isResolved`. Never drop them for that. Keep each one by someone other than the PR author, unless a later comment by the PR author contains that comment's `html_url`. A reply to one comment never hides another.
    - The list is empty: tell the user "No unresolved review threads on PR #`<num>`." and stop.
 
 6. **Tag each comment.** Tag it `bot` or `human` (rules in `references/triage-policy.md`). Put each comment with `isOutdated: true` or `position: null` in a separate "stale" list. Never fix a stale comment. The user decides.
@@ -89,7 +89,7 @@ The user names one comment only ("fix the typo on line 42")? Fix that one direct
 
 15. **Reply and resolve.** Get the SHA with `git rev-parse --short HEAD`. Load `references/graphql-queries.md` for the commands. For each approved row:
     - `fix` that applied and is in the pushed commit, inline: reply `Fixed in <sha>. <what changed>.`
-    - The same, conversation comment: post `Re: @<author>: fixed in <sha>. <what changed>.`
+    - The same, conversation comment: post `Re: <html_url of that comment>: fixed in <sha>. <what changed>.`
     - `fix` marked `failed`: post nothing. Leave the thread open. List it in the report.
     - Won't-fix or `answer`: post the approved reply text.
     - `escalate`: post `Flagged for design review.`

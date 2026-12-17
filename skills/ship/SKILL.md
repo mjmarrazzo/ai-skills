@@ -14,9 +14,10 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 
 1. Run `git rev-parse --abbrev-ref HEAD`. If the branch is `main` or `master`, stop: "Switch to a feature branch first."
 2. Find the base: `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. If that fails, use `main` and say so.
-3. Find the dossier in the main checkout, so a worktree finds it too: `F=$(D find "$(git rev-parse --path-format=absolute --git-common-dir)/..")`.
+3. Find the dossier from the current directory, which is the worktree when there is one. Never pass the main checkout path: `F=$(D find)`.
    If it exits 1, continue without a dossier. Build the PR body from `git log <base>..HEAD`.
 4. With a dossier, run `D status F`. Read `D get F brief` and `D get F spec.latest`. These hold the acceptance criteria.
+   Run `D get F execution.finished`. If it is absent, tell the user "build is not complete" and stop. Do not push.
    If `meta.branch` has a value other than the current branch, ask the user: use this dossier? Options: yes, no dossier.
 5. Find the ticket key. Use `meta.ticket`, else a branch prefix that matches `^[A-Z][A-Z0-9]+-[0-9]+`. No key: titles have no prefix.
 6. Run `git status --porcelain`. If tracked files are dirty, list them and stop. Do not stage, stash or commit for the user.
@@ -45,7 +46,7 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 2. Launch the `reviewer` agent with the content of that file.
 3. Run `second-opinion <prompt-file>`.
 4. Read the result block at the end of each output. The review failed when the block is missing or malformed, `STATUS` is not `done`, or `second-opinion` exits non-zero.
-   A failed review is never a clean review. Run a failed `reviewer` once more. Still failed: show "review: failed" to the user with the findings.
+   A failed review is never a clean review. Run a failed `reviewer` once more. Failed twice (no `STATUS: done`): stop before section 4. Do not push. Ask the user how to proceed.
    A failed `second-opinion`: note "second opinion: unavailable" and continue.
 5. Merge the finding lists of the reviews with `STATUS: done`. Drop exact duplicates. Keep the most severe first.
 6. Show the findings to the user. For each `high` finding, ask the user: fix now, or ship as is? Options: fix, ship, drop.

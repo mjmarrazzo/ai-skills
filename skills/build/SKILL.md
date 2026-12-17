@@ -28,6 +28,7 @@ Do these steps before you create a branch or a worktree. Auto mode never skips t
    - On approve: run `D approve F plan v<N>`. On no: stop.
 5. Run `D get F meta.status`. If it prints `needs-you` (a stop after a gate), ask the user one question: continue the build? Options: yes, no.
    On yes: run `D resume F`. On no: stop. "Continue" never approves a live task (step 14).
+   If it prints `planning` (a revise moved a run in progress back), do not run `D resume`. Tell the user: approve the new foundation, spec and plan revisions, then approve the plan again. Stop. The user approves them with the `spec` skill, then runs `build` again.
 
 ## Branch
 
@@ -41,6 +42,7 @@ Do these steps before you create a branch or a worktree. Auto mode never skips t
    ```
    Do every later step in the worktree path. Keep `F` as the absolute path in the original checkout. `.claude-plans/` does not exist in the worktree. Install dependencies there fresh (`npm ci`, `pnpm install`, `go mod download`, `./gradlew build -x test`, as the lockfile says). Never symlink `node_modules`, `.venv` or `target`. If the install fails, stop and show the output.
 10. Run `D set F meta.branch <branch>`.
+    Remember the worktree path as `<worktree>`. The first `D next-task` call (step 12) binds the run to it.
 11. Pick the mode. With 1 or 2 tasks, run them inline (step 19). With 3 or more, launch the `implementer` agent per task (step 18). The user can override either way.
     In auto mode (the user asked for it in their own words), record steps 7 and 11 as `auto` decisions instead of asking (GUIDE.md § Decisions).
 
@@ -48,7 +50,7 @@ Do these steps before you create a branch or a worktree. Auto mode never skips t
 
 Never edit the plan. Never re-run a failing command without a change first. Never mark a failed check as passed.
 
-12. Run `D next-task F`. Read `state` from the JSON.
+12. Run `D next-task F`. When you made a worktree, add `--repo <worktree>` on the first call only (it binds the run to that path). Read `state` from the JSON.
    - `complete`: go to step 28.
    - `blocked`: show `reason` and the `blocked` ids to the user. Stop.
    - `waiting` with a `task` whose `gate` is `live`: go to step 14.

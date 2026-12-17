@@ -69,11 +69,11 @@ gh api "repos/$OWNER/$REPO/pulls/$PR_NUMBER/comments/$COMMENT_DATABASE_ID/replie
 
 ## Post a conversation comment
 
-Conversation comments have no thread and cannot be resolved. The `@login` mention links the reply.
+Conversation comments have no thread and cannot be resolved. The comment URL links the reply.
 
 ```bash
 gh api "repos/$OWNER/$REPO/issues/$PR_NUMBER/comments" \
-  -f body="Re: @$ORIG_AUTHOR: fixed in $SHORT_SHA. <what changed>."
+  -f body="Re: $ORIG_URL: fixed in $SHORT_SHA. <what changed>."
 ```
 
 ## Resolve a thread

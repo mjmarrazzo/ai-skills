@@ -319,7 +319,7 @@ const latest = (name) => revs(name).at(-1);
 const state = { tab: 'overview', rev: {}, changes: true, onlyChanged: false, compare: new Set() };
 for (const name of VERSIONED) state.rev[name] = revs(name).length;
 
-const STORE = 'dossier-review:' + D.meta.slug;
+const STORE = 'dossier-review:' + D.meta.slug + ':' + VERSIONED.map((n) => `${n}${revs(n).length}`).join('-');
 let review = {};
 try { review = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
 const saveReview = () => { try { localStorage.setItem(STORE, JSON.stringify(review)); } catch {} };

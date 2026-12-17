@@ -16,8 +16,8 @@ Write every dossier change through `D`. Never edit `dossier.json` by hand.
 2. If the user only asks to see a dossier: find it (step 3), run `D status F` and `D build F --open`.
    Lead the reply with what waits on the user: pending decisions, an open gate, deviations, blocked tasks. Stop.
 3. Find an existing workspace: `F=$(D find)`. It exits 1 when there is none. If one matches, run `D status F` and `D get F meta.approvals`.
-   - A section exists but its latest revision has no approval: go to its gate. Foundation and spec: step 17 (`plan-only`: step 20). Plan: step 20.
-   - Otherwise continue at the first step whose section is missing.
+   - Jump to a gate only if its section exists and is the latest one drafted. Foundation without spec (`full`): continue at step 15. Foundation and spec without plan: step 17 (`plan-only`, foundation only: step 19). Plan exists: step 20. A section that exists but has no approval and is the latest: its gate.
+   - Otherwise continue drafting at the first step whose section is missing.
    - `D get` exits 2 with `not set` or `nothing at` for a missing path. That means "absent", not a failure.
 4. Read the context: the repo's AGENTS.md (or CLAUDE.md), the README, the directories the work touches, and `git log -10` there. Also read the ticket if the session has a Jira tool.
    Do not research yet. Size first (step 5).

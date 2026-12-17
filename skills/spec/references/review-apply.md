@@ -27,7 +27,7 @@ Not reviewed (0): none
 6. Accepted `spec <id>` or `deviation <id>`: write nothing.
 7. Not reviewed items: list them back. They are not approved.
 8. The tool refuses to revise a plan after execution starts. Then a plan push back is new work; tell the user.
-9. Approve only when nothing was pushed back, flagged or left unreviewed.
+9. Approve only when nothing was pushed back, flagged or left unreviewed. A section is approved only if the header names that exact revision (`<section> v<N>` equals `D get F <section>.latest.v`) and the Accepted line lists at least one item of that section. A review with no Accepted items approves nothing.
    Then run `D approve F <section> v<N>` for each revision the header names, and no other. Go in order: foundation, spec, plan.
    Any push back, flag or unreviewed item: approve nothing. The new revisions go to their gate.
 10. Run `D build F --open`. Report one line per change, and one line per approval.
