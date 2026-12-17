@@ -11,7 +11,8 @@ Status: active (2026-12-16). Gateway: Tyler AI Gateway (`tyler` provider), openc
 - **One source per file:** doctrine is in AGENTS.md, and CLAUDE.md contains only `@AGENTS.md`. Skills stay in one tree, which OpenCode reads through `~/.claude/skills`. Skill text names no harness tools and no models.
 - **Model tiers:** fable≈astra, opus≈sol, sonnet≈terra, haiku≈luna (GPT on Azure). Judgment work runs on opus or sol, implementation on sonnet or terra, mechanical work on haiku, luna, mini or gemini-flash.
 - **Cross-vendor from either harness:** `opencode run -m tyler/<model> --agent <role> --format json --archived "<prompt>"`. Use it for an independent review on another vendor's model at the same tier.
-- **Done:** `D next-task` / `D done` (step 1 below).
+- **Done:** `D next-task` / `D done`. Gates are enforced in code: nothing runs until `meta.status` is `executing`, `live` stops before the task, `review`/`eyes` stop after it, `--commit` must be a real commit, and output has an explicit `state`.
+- **For GPT models (sol review, 2026-12-16):** write each skill as a short numbered checklist, not prose with tables and diagrams. Give each worker one task, exact inputs, and a result schema that rejects a missing status. Move rules out of prose and into the CLI where possible. Approval must name the exact revision; silence is not approval. Run evals before the merge, on real gateway IDs and in both harnesses, and route by pass rate instead of assumed tier equivalence.
 
 ## One-minute overview
 

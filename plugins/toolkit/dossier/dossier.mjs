@@ -365,50 +365,80 @@ function revise(doc, name, reason) {
 }
 
 const FINISHED = ['done', 'skipped'];
+const STOP_AFTER = ['review', 'eyes'];
 
-// Stateless workers call this in a loop; a task left in-progress by a crashed run is handed out again.
-function nextTask(doc, file) {
+function git(file, args) {
+  try {
+    return execFileSync('git', args, { cwd: dirname(resolve(file)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+// One runner per dossier: there is no lock. A task left in-progress by a crashed run is handed out again.
+// state: ready (a task is claimed) | waiting (a person must act) | blocked | complete.
+function nextTask(doc, file, opts) {
   const plan = doc.plan?.revisions.at(-1);
   if (!plan) throw new Error('plan: not written');
+  if (doc.meta.status !== 'executing') {
+    return { state: 'waiting', reason: `meta.status is "${doc.meta.status}". A person approves, then: set meta.status executing` };
+  }
   if (!doc.execution) {
-    let baseSha;
-    try {
-      baseSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dirname(resolve(file)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    } catch {}
+    const baseSha = git(file, ['rev-parse', 'HEAD']);
     doc.execution = { planRev: plan.v, started: today(), ...(baseSha && { baseSha }), tasks: [], deviations: [], verification: [] };
-    doc.meta.status = 'executing';
   }
   const ex = doc.execution;
   const blocks = doc.plan.revisions.find((r) => r.v === ex.planRev).blocks;
   const state = (id) => ex.tasks.find((t) => t.id === id)?.status || 'pending';
-  const summary = () => ({
+  const counts = {
     done: blocks.filter((t) => FINISHED.includes(state(t.id))).length,
     total: blocks.length,
     blocked: blocks.filter((t) => state(t.id) === 'blocked').map((t) => t.id),
-  });
-  const pick = blocks.find((t) => state(t.id) === 'in-progress')
+  };
+  const resumed = blocks.find((t) => state(t.id) === 'in-progress');
+  const pick = resumed
     || blocks.find((t) => state(t.id) === 'pending' && (t.dependsOn || []).every((d) => FINISHED.includes(state(d))));
-  if (!pick) return { next: null, ...summary() };
+  if (!pick) {
+    if (counts.done === counts.total) return { state: 'complete', ...counts };
+    return { state: 'blocked', reason: 'no task is ready: every remaining task is blocked or depends on one', ...counts };
+  }
+  if (!resumed && pick.gate === 'live' && opts.go !== pick.id) {
+    doc.meta.status = 'needs-you';
+    return { state: 'waiting', reason: `${pick.id} is a live task: a person approves, then: set meta.status executing, and next-task --go ${pick.id}`, task: pick, ...counts };
+  }
   const entry = ex.tasks.find((t) => t.id === pick.id);
   if (entry) entry.status = 'in-progress';
   else ex.tasks.push({ id: pick.id, status: 'in-progress' });
-  const implemented = (doc.spec?.revisions.at(-1)?.blocks || []).filter((b) => pick.implements.includes(b.id));
-  return { next: pick, implements: implemented, ...summary() };
+  const refs = [doc.foundation, doc.spec].flatMap((sec) => sec?.revisions.at(-1)?.blocks || []).filter((b) => pick.implements.includes(b.id));
+  return {
+    state: 'ready',
+    ...(resumed && { resumed: true, hint: `a run stopped during this task: check git log for ${pick.id} before redoing it` }),
+    task: pick,
+    implements: refs,
+    stopAfter: STOP_AFTER.includes(pick.gate),
+    ...counts,
+  };
 }
 
-function finishTask(doc, id, opts) {
+function finishTask(doc, file, id, opts) {
   const ex = doc.execution;
-  if (!ex?.tasks.some((t) => t.id === id && t.status === 'in-progress')) throw new Error(`${id}: not in progress; run next-task first`);
-  const status = opts.blocked ? 'blocked' : opts.skipped ? 'skipped' : 'done';
-  const note = typeof opts.blocked === 'string' ? opts.blocked : typeof opts.skipped === 'string' ? opts.skipped : opts.note;
-  if (status === 'done' && typeof opts.commit !== 'string') throw new Error('done needs --commit <sha>');
-  if (status !== 'done' && typeof note !== 'string') throw new Error(`${status} needs a reason: --${status} "<why>"`);
-  const t = ex.tasks.find((x) => x.id === id);
+  const t = ex?.tasks.find((x) => x.id === id);
+  if (t?.status !== 'in-progress') throw new Error(`${id}: not in progress; run next-task first`);
+  const given = ['commit', 'blocked', 'skipped'].filter((k) => opts[k] !== undefined);
+  if (given.length !== 1) throw new Error('give exactly one of --commit <sha>, --blocked "<why>", --skipped "<why>"');
+  const [kind] = given;
+  if (typeof opts[kind] !== 'string') throw new Error(`--${kind} needs a value`);
+  if (kind === 'commit' && git(file, ['cat-file', '-e', `${opts.commit}^{commit}`]) === null) {
+    throw new Error(`${opts.commit}: not a commit in this repository`);
+  }
+  const status = kind === 'commit' ? 'done' : kind;
   t.status = status;
-  if (opts.commit) t.commit = opts.commit;
-  if (note) t.note = note;
-  if (status === 'blocked') doc.meta.status = 'needs-you';
-  return status;
+  if (kind === 'commit') t.commit = opts.commit;
+  const note = kind === 'commit' ? opts.note : opts[kind];
+  if (typeof note === 'string') t.note = note;
+  const gate = doc.plan.revisions.find((r) => r.v === ex.planRev).blocks.find((b) => b.id === id).gate;
+  if (status === 'blocked' || (status === 'done' && STOP_AFTER.includes(gate))) doc.meta.status = 'needs-you';
+  return `${status}${doc.meta.status === 'needs-you' ? '; stopped for a person (meta.status needs-you)' : ''}`;
 }
 
 function init(dir, opts) {
@@ -518,7 +548,7 @@ const USAGE = `usage: dossier.mjs <command> ...
   add      <dossier.json> <path> <value>      append to the array at the path
   remove   <dossier.json> <path>
   revise   <dossier.json> <foundation|spec|plan> --reason <why>
-  next-task <dossier.json>                    claim the next ready task; prints JSON, "next": null when none is ready
+  next-task <dossier.json> [--go <task-id>]   claim the next task; JSON "state": ready | waiting | blocked | complete
   done     <dossier.json> <task-id> --commit <sha> [--note n] | --blocked <why> | --skipped <why>
 
 path:  dotted keys; [n] is an index, [id] the item with that id, "latest" the newest revision.
@@ -579,10 +609,10 @@ try {
     if (cmd === 'revise') {
       done = `${rest[0]} v${revise(doc, rest[0], flags(rest.slice(1)).reason)} opened`;
     } else if (cmd === 'next-task') {
-      print = JSON.stringify(nextTask(doc, file), null, 2);
+      print = JSON.stringify(nextTask(doc, file, flags(rest)), null, 2);
     } else if (cmd === 'done') {
       if (!rest[0] || rest[0].startsWith('--')) throw new Error('missing task id');
-      done = `${rest[0]} ${finishTask(doc, rest[0], flags(rest.slice(1)))}`;
+      done = `${rest[0]} ${finishTask(doc, file, rest[0], flags(rest.slice(1)))}`;
     } else {
       if (!rest[0]) throw new Error('missing path');
       EDITS[cmd](doc, rest[0], cmd === 'remove' ? undefined : readValue(rest[1]));

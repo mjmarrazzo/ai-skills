@@ -126,12 +126,14 @@ Created when execution starts, against one plan revision:
   "checkpoint": "on-failure-only", "tasks": [], "deviations": [], "verification": [] }
 ```
 
-- **Next task:** `D next-task F` starts `execution` if needed and claims one task. It prints JSON:
-  `next` (the plan block, or `null`), `implements` (its spec blocks), `done`, `total`, `blocked`.
-  A task left `in-progress` is handed out again, so a crashed run resumes by calling it again.
-  Stop after a task whose `gate` is not `auto`.
-- **Task result:** `D done F <id> --commit <sha>`, or `--blocked "<why>"`, or `--skipped "<why>"`.
-  `--blocked` also sets `meta.status` to `needs-you`.
+- **Next task:** `D next-task F` prints JSON with `state`:
+  - `ready`: `task` is claimed. `implements` holds its spec and foundation blocks. If `stopAfter` is true, stop after `done`.
+  - `waiting`: a person must act (`reason` says what). It hands out nothing while `meta.status` is not `executing`.
+    A `live` task waits before it starts; after a person approves, run `next-task --go <id>`.
+  - `blocked`: no task is ready. `complete`: every task is done or skipped.
+  Only one runner per dossier. A task left `in-progress` comes back with `resumed: true`; check `git log` before redoing it.
+- **Task result:** `D done F <id>` with exactly one of `--commit <sha>` (must exist), `--blocked "<why>"`, `--skipped "<why>"`.
+  `--blocked`, and `done` on a `review` or `eyes` task, set `meta.status` to `needs-you`.
 - **Deviation:** anything built differently from the plan, however small, with the reason.
   `impact` is `none`, `follow-up` (needs `followUp`) or `spec-change`. Anything other than `none`
   lands in the human's review queue.
