@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Independent review on another vendor's model, from either harness.
+# usage: second-opinion <prompt-file> [attached-file ...]
+set -euo pipefail
+[ $# -ge 1 ] || { echo "usage: second-opinion <prompt-file> [file ...]" >&2; exit 2; }
+command -v opencode >/dev/null || { echo "second-opinion: opencode CLI not found" >&2; exit 3; }
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+harness=claude
+[ -n "${OPENCODE:-}" ] && harness=opencode
+model="$(node -e "console.log(require('$here/models.json').secondOpinion['$harness'])")"
+prompt="$(cat "$1")"; shift
+args=()
+for f in "$@"; do args+=(-f "$f"); done
+exec opencode run -m "$model" --agent reviewer --archived --title second-opinion ${args[@]+"${args[@]}"} "$prompt"

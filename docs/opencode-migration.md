@@ -1,6 +1,6 @@
 # OpenCode migration — notes
 
-Status: active (2026-12-16). Gateway: Tyler AI Gateway (`tyler` provider), opencode v2.5.1.
+Status: rewrite landed (2026-12-16). Layout and wording rules: CONVENTIONS.md. Sections below the decisions are history. Gateway: Tyler AI Gateway (`tyler` provider), opencode v2.5.1.
 
 ## Decisions (2026-12-16) — these override the sections below
 
