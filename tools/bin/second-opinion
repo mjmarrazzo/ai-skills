@@ -1,14 +1,75 @@
-#!/usr/bin/env bash
-# Independent review on another vendor's model, from either harness.
-# usage: second-opinion <prompt-file> [attached-file ...]
-set -euo pipefail
-[ $# -ge 1 ] || { echo "usage: second-opinion <prompt-file> [file ...]" >&2; exit 2; }
-command -v opencode >/dev/null || { echo "second-opinion: opencode CLI not found" >&2; exit 3; }
-here="$(cd "$(dirname "$0")/../.." && pwd)"
-harness=claude
-[ -n "${OPENCODE:-}" ] && harness=opencode
-model="$(node -e "console.log(require('$here/models.json').secondOpinion['$harness'])")"
-prompt="$(cat "$1")"; shift
-args=()
-for f in "$@"; do args+=(-f "$f"); done
-exec opencode run -m "$model" --agent reviewer --archived --title second-opinion ${args[@]+"${args[@]}"} "$prompt"
+#!/usr/bin/env node
+// Independent review on another vendor's model. The user picks the runner once; it is saved in
+// ~/.ai-skills-data/config.json so every harness and model reads the same choice.
+//   second-opinion <prompt-file> [file ...]
+//   second-opinion --show
+//   second-opinion --set runner=<opencode|codex|claude|custom> [model=<id>] [command=<shell command>]
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CONFIG = process.env.AI_SKILLS_CONFIG || join(homedir(), '.ai-skills-data', 'config.json');
+const RUNNERS = ['opencode', 'codex', 'claude', 'custom'];
+const NOT_CONFIGURED = 3;
+
+const readConfig = () => (existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {});
+const has = (bin) => spawnSync('sh', ['-c', `command -v ${bin}`]).status === 0;
+const die = (msg, code = 2) => { console.error(`second-opinion: ${msg}`); process.exit(code); };
+
+function defaults() {
+  const models = JSON.parse(readFileSync(join(REPO, 'models.json'), 'utf8'));
+  const harness = process.env.OPENCODE ? 'opencode' : 'claude';
+  return has('opencode') ? { runner: 'opencode', model: models.secondOpinion[harness] } : null;
+}
+
+const args = process.argv.slice(2);
+if (args[0] === '--show') {
+  const c = readConfig().secondOpinion;
+  console.log(c ? JSON.stringify(c) : `not set; default: ${JSON.stringify(defaults()) || 'none (opencode is not installed)'}`);
+  process.exit(0);
+}
+if (args[0] === '--set') {
+  const set = Object.fromEntries(args.slice(1).map((a) => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
+  if (!RUNNERS.includes(set.runner)) die(`runner must be one of ${RUNNERS.join(', ')}`);
+  if (set.runner === 'custom' && !set.command) die('custom needs command=<shell command>; it gets $PROMPT_FILE and $FILES');
+  const cfg = readConfig();
+  cfg.secondOpinion = set;
+  mkdirSync(dirname(CONFIG), { recursive: true });
+  writeFileSync(CONFIG, JSON.stringify(cfg, null, 2) + '\n');
+  console.log(`saved ${CONFIG}: ${JSON.stringify(set)}`);
+  process.exit(0);
+}
+if (!args[0] || !existsSync(args[0])) die('usage: second-opinion <prompt-file> [file ...] | --show | --set runner=... [model=...]');
+
+const cfg = readConfig().secondOpinion || defaults();
+if (!cfg) die('no runner set. Ask the user which CLI to use, then: second-opinion --set runner=<opencode|codex|claude|custom> [model=<id>]', NOT_CONFIGURED);
+if (cfg.runner !== 'custom' && !has(cfg.runner)) die(`${cfg.runner} is not installed. Ask the user for another runner, then --set it`, NOT_CONFIGURED);
+
+const [promptFile, ...files] = args;
+const task = readFileSync(promptFile, 'utf8');
+// Runners without our installed agent get the reviewer's instructions inline, so every vendor reviews the same way.
+const role = readFileSync(join(REPO, 'agents', 'reviewer.md'), 'utf8').replace(/^---[\s\S]*?---\n/, '');
+const withFiles = files.length ? `${task}\n\nFiles to read: ${files.join(' ')}` : task;
+const m = cfg.model ? ['-m', cfg.model] : [];
+
+let cmd, argv, env = process.env;
+if (cfg.runner === 'opencode') {
+  const agent = existsSync(join(homedir(), '.config', 'opencode', 'agents', 'reviewer.md')) ? 'reviewer' : 'plan';
+  cmd = 'opencode';
+  argv = ['run', ...m, '--agent', agent, '--archived', '--title', 'second-opinion', ...files.flatMap((f) => ['-f', f]), agent === 'reviewer' ? task : `${role}\n\n${task}`];
+} else if (cfg.runner === 'codex') {
+  cmd = 'codex';
+  argv = ['exec', ...m, '--sandbox', 'read-only', `${role}\n\n${withFiles}`];
+} else if (cfg.runner === 'claude') {
+  cmd = 'claude';
+  argv = ['-p', ...(cfg.model ? ['--model', cfg.model] : []), '--disallowedTools', 'Write', 'Edit', 'NotebookEdit', '--', `${role}\n\n${withFiles}`];
+} else {
+  cmd = 'sh';
+  argv = ['-c', cfg.command];
+  env = { ...process.env, PROMPT_FILE: promptFile, FILES: files.join(' ') };
+}
+const r = spawnSync(cmd, argv, { stdio: 'inherit', env });
+process.exit(r.status ?? 1);

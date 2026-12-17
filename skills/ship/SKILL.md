@@ -47,7 +47,8 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 3. Run `second-opinion <prompt-file>`.
 4. Read the result block at the end of each output. The review failed when the block is missing or malformed, `STATUS` is not `done`, or `second-opinion` exits non-zero.
    A failed review is never a clean review. Run a failed `reviewer` once more. Failed twice (no `STATUS: done`): stop before section 4. Do not push. Ask the user how to proceed.
-   A failed `second-opinion`: note "second opinion: unavailable" and continue.
+   Exit 3 means no runner is set. Ask the user: which CLI gives the second opinion? Options: opencode, codex, claude, skip. Save the answer with `second-opinion --set runner=<cli> [model=<id>]`, then run it again. On skip, record "unavailable".
+   Any other failed `second-opinion`: note "second opinion: unavailable" and continue.
 5. Merge the finding lists of the reviews with `STATUS: done`. Drop exact duplicates. Keep the most severe first.
 6. Show the findings to the user. For each `high` finding, ask the user: fix now, or ship as is? Options: fix, ship, drop.
 7. Fix each finding the user chose to fix (step 6 rules). Then run section 2 again.

@@ -1,11 +1,11 @@
 ---
 name: claude-usage
-description: "Reads the five-hour and seven-day utilization of the Claude Code subscription, so the agent can decide whether to fan out or start a long run. Claude Code subscription only. Not for the AI gateway. Triggers - \"check my usage\", \"how much headroom is left\", \"am I near my limit\", \"claude usage\", and before parallel fan-out or a long batch. Not for a small one-off task."
+description: "Reads the five-hour and seven-day utilization of a Claude plan (personal Pro or Max, or a Team or Enterprise seat), so the agent can decide whether to fan out or start a long run. Only for a Claude plan login. Not for API keys or the AI gateway. Triggers - \"check my usage\", \"how much headroom is left\", \"am I near my limit\", \"claude usage\", and before parallel fan-out."
 ---
 
 # claude-usage
 
-One command reads the subscription's five-hour (5h) and seven-day (7d) utilization. It fails loudly.
+One command reads the Claude plan's five-hour (5h) and seven-day (7d) utilization. The plan is personal (Pro, Max) or a Team or Enterprise seat. It fails loudly.
 
 ## Checklist
 

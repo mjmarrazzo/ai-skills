@@ -36,7 +36,8 @@ Run it next to the `reviewer` agent, on a model from another vendor.
    An export that exits 2 with `not set` or `nothing at` means the section is absent. Leave it out of the inputs.
 2. Write the launch text above to `<workspace>/review-prompt.md`, with the exported file names in place of the `get` commands.
 3. Run `second-opinion <workspace>/review-prompt.md <workspace>/review-*.json`.
-4. A non-zero exit means it is unavailable. Record that in the review line and go on.
+4. Exit 3 means no runner is set. Ask the user: which CLI gives the second opinion? Options: opencode, codex, claude, skip. Save the answer with `second-opinion --set runner=<cli> [model=<id>]`, then run it again. On skip, record "unavailable".
+   Any other non-zero exit means it is unavailable. Record that in the review line and go on.
 5. Delete the exported files and the prompt file.
 
 ## Apply the findings

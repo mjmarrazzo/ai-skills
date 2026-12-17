@@ -20,7 +20,7 @@ Installed paths that skills may use:
 |---|---|
 | `D` | `node ~/.ai-skills/tools/dossier/dossier.mjs` |
 | `F` | the workspace's `dossier.json` |
-| `second-opinion` | `~/.ai-skills/tools/bin/second-opinion` |
+| `second-opinion` | `~/.ai-skills/tools/bin/second-opinion` (runner set by the user, in `~/.ai-skills-data/config.json`) |
 | tech briefs | `~/.ai-skills-data/tech-briefs/` |
 
 ## Harness-neutral wording

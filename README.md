@@ -27,6 +27,6 @@ Loaded as needed: `fdm` (all code), `api-builder` and `data-model-builder` (the 
 - `doctrine/AGENTS.md`: the rules for every session.
 - `agents/`: `implementer`, `reviewer`, `researcher`, `editor`. Each agent has a tier, and `models.json` maps the tier to a model in each harness.
 - `tools/dossier/`: the dossier CLI and viewer. See `tools/dossier/GUIDE.md`.
-- `tools/bin/second-opinion`: a review on another vendor's model through `opencode run`.
+- `tools/bin/second-opinion`: a review on another vendor's model. You pick the CLI once (`second-opinion --set runner=opencode|codex|claude|custom model=<id>`). The choice is saved in `~/.ai-skills-data/config.json`.
 
 To bring back a deleted skill, check it out from its last commit: `git log --diff-filter=D --name-only`.
