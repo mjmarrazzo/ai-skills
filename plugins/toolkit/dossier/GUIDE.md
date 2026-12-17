@@ -126,8 +126,12 @@ Created when execution starts, against one plan revision:
   "checkpoint": "on-failure-only", "tasks": [], "deviations": [], "verification": [] }
 ```
 
-- **Task status:** `D merge F 'execution.tasks[t-model]' '{"status":"done","commit":"3f1a9c2"}'`.
-  `done` needs `commit`; `blocked` and `skipped` need a `note` saying why.
+- **Next task:** `D next-task F` starts `execution` if needed and claims one task. It prints JSON:
+  `next` (the plan block, or `null`), `implements` (its spec blocks), `done`, `total`, `blocked`.
+  A task left `in-progress` is handed out again, so a crashed run resumes by calling it again.
+  Stop after a task whose `gate` is not `auto`.
+- **Task result:** `D done F <id> --commit <sha>`, or `--blocked "<why>"`, or `--skipped "<why>"`.
+  `--blocked` also sets `meta.status` to `needs-you`.
 - **Deviation:** anything built differently from the plan, however small, with the reason.
   `impact` is `none`, `follow-up` (needs `followUp`) or `spec-change`. Anything other than `none`
   lands in the human's review queue.
