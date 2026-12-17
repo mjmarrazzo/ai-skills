@@ -334,7 +334,6 @@ function save(file, doc) {
 
 const EDITS = {
   set(doc, path, value) {
-    if (path === 'meta.status' && value === 'executing') throw new Error('meta.status executing: use approve (first run) or resume (after a stop)');
     const { parent, key } = locate(doc, path, true);
     const last = parsePath(path).at(-1);
     const byId = Array.isArray(last) && !/^-?\d+$/.test(last[0]);
@@ -393,11 +392,14 @@ function nextTask(doc, file, opts) {
     return { state: 'waiting', reason: `plan v${plan.v} is not approved. A person approves, then: approve <file> plan v${plan.v}` };
   }
   if (doc.meta.status !== 'executing') {
-    return { state: 'waiting', reason: `stopped for a person (meta.status ${doc.meta.status}). After they say continue: resume <file>` };
+    return { state: 'waiting', reason: doc.meta.status === 'needs-you'
+      ? 'stopped for a person. After they say continue: resume <file>'
+      : `meta.status is ${doc.meta.status}: a section changed after approval. A person approves the new revisions, then the plan again` };
   }
   if (!doc.execution) {
-    const baseSha = git(file, ['rev-parse', 'HEAD']);
-    doc.execution = { planRev: plan.v, started: today(), ...(baseSha && { baseSha }), tasks: [], deviations: [], verification: [] };
+    const repo = opts.repo && typeof opts.repo === 'string' ? resolve(opts.repo) : undefined;
+    const baseSha = git(repo ? join(repo, 'x') : file, ['rev-parse', 'HEAD']);
+    doc.execution = { planRev: plan.v, started: today(), ...(repo && { repo }), ...(baseSha && { baseSha }), tasks: [], deviations: [], verification: [] };
   }
   const ex = doc.execution;
   const blocks = doc.plan.revisions.find((r) => r.v === ex.planRev).blocks;
@@ -439,7 +441,8 @@ function finishTask(doc, file, id, opts) {
   if (given.length !== 1) throw new Error('give exactly one of --commit <sha>, --blocked "<why>", --skipped "<why>"');
   const [kind] = given;
   if (typeof opts[kind] !== 'string') throw new Error(`--${kind} needs a value`);
-  if (kind === 'commit' && git(file, ['cat-file', '-e', `${opts.commit}^{commit}`]) === null) {
+  const where = ex.repo ? join(ex.repo, 'x') : file;
+  if (kind === 'commit' && git(where, ['cat-file', '-e', `${opts.commit}^{commit}`]) === null) {
     throw new Error(`${opts.commit}: not a commit in this repository`);
   }
   const status = kind === 'commit' ? 'done' : kind;
@@ -468,12 +471,31 @@ function find(dir) {
   return all.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
 
+// What generic edits (set, merge, add, remove) may not change: approvals, the run state, and approved revisions.
+function guarded(doc) {
+  const approved = (doc.meta.approvals || []).map((a) => `${a.section}:${a.v}`);
+  const revs = Object.fromEntries(VERSIONED.flatMap((sec) => (doc[sec]?.revisions || [])
+    .filter((r) => approved.includes(`${sec}:${r.v}`)).map((r) => [`${sec} v${r.v}`, JSON.stringify(r)])));
+  return { approvals: JSON.stringify(doc.meta.approvals || []), status: doc.meta.status, revs };
+}
+
+function checkGuarded(a, b) {
+  if (a.approvals !== b.approvals) throw new Error('meta.approvals: write it with approve');
+  if (a.status !== b.status && ['executing', 'done'].includes(b.status) && !(a.status === 'executing' && b.status === 'done')) {
+    throw new Error(`meta.status ${b.status}: use approve (first run) or resume (after a stop)`);
+  }
+  for (const [k, v] of Object.entries(a.revs)) {
+    if (b.revs[k] !== v) throw new Error(`${k} is approved and cannot change; open a new revision with revise`);
+  }
+}
+
 const planApproved = (doc, v) => (doc.meta.approvals || []).some((a) => a.section === 'plan' && a.v === v);
 
 // The only way back to executing after a stop; it refuses when the plan itself is not approved.
 function resumeRun(doc) {
   const v = doc.execution?.planRev ?? doc.plan?.revisions.at(-1)?.v;
   if (!planApproved(doc, v)) throw new Error(`plan v${v} is not approved; run approve first`);
+  if (doc.meta.status !== 'needs-you') throw new Error(`resume continues a stop (needs-you); meta.status is ${doc.meta.status}${doc.meta.status === 'planning' ? '. A section was revised: approve it, then approve the plan again' : ''}`);
   doc.meta.status = 'executing';
   return 'meta.status executing';
 }
@@ -605,7 +627,7 @@ const USAGE = `usage: dossier.mjs <command> ...
   find     [repo-dir]                         print the active workspace's dossier.json (branch ticket key, else newest)
   approve  <dossier.json> <foundation|spec|plan> v<N>   record an approval of the latest revision; plan sets meta.status executing
   resume   <dossier.json>                     continue after a stop (needs-you); refuses if the plan is not approved
-  next-task <dossier.json> [--go <task-id>]   claim the next task; JSON "state": ready | waiting | blocked | complete
+  next-task <dossier.json> [--go <task-id>] [--repo <worktree>]   --repo on the first call binds the run to a worktree   claim the next task; JSON "state": ready | waiting | blocked | complete
   done     <dossier.json> <task-id> --commit <sha> [--note n] | --blocked <why> | --skipped <why>
 
 path:  dotted keys; [n] is an index, [id] the item with that id, "latest" the newest revision.
@@ -680,7 +702,9 @@ try {
       done = `${rest[0]} ${finishTask(doc, file, rest[0], flags(rest.slice(1)))}`;
     } else {
       if (!rest[0]) throw new Error('missing path');
+      const before = guarded(doc);
       EDITS[cmd](doc, rest[0], cmd === 'remove' ? undefined : readValue(rest[1]));
+      checkGuarded(before, guarded(doc));
       done = `${cmd} ${rest[0]}`;
     }
     const errs = save(file, doc);
