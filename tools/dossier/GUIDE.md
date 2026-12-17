@@ -186,3 +186,5 @@ Apply it: an accepted `decision <id>` becomes `status: accepted`; a pushed-back 
 `overridden` and its note is a change request. Push-backs and flags on spec, foundation or plan
 blocks mean a new revision of that section with the notes as the reason. A pushed-back deviation
 is a follow-up to raise with the user. Then rebuild.
+
+Every command except `init` and `find` takes the dossier as its `dossier.json` path, its workspace directory, or the workspace name under `.claude-plans`. `build --open` opens a browser only from a terminal.

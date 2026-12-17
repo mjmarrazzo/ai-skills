@@ -457,9 +457,21 @@ function finishTask(doc, file, id, opts) {
 
 // Resolves the workspace the way every skill used to describe in prose.
 // Inside a worktree, .claude-plans lives in the main checkout but the branch is the worktree's.
-function find(dir) {
+function plansRoot(dir) {
   const common = git(join(dir, 'x'), ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  const root = join(common ? dirname(common) : dir, '.claude-plans');
+  return join(common ? dirname(common) : dir, '.claude-plans');
+}
+
+// Accepts the dossier.json path, its workspace directory, or the workspace name under .claude-plans.
+function dossierPath(arg) {
+  if (existsSync(arg)) return statSync(arg).isDirectory() ? join(arg, 'dossier.json') : arg;
+  const named = join(plansRoot(resolve('.')), arg, 'dossier.json');
+  if (!arg.includes('/') && existsSync(named)) return named;
+  throw new Error(`${arg}: no such dossier. Give the dossier.json path, its workspace directory, or a workspace name under .claude-plans (D find prints the active one)`);
+}
+
+function find(dir) {
+  const root = plansRoot(dir);
   const all = existsSync(root)
     ? readdirSync(root).map((n) => join(root, n, 'dossier.json')).filter((f) => existsSync(f))
     : [];
@@ -663,7 +675,8 @@ function fail(errs, tail) {
   process.exit(1);
 }
 
-const [cmd, file, ...rest] = process.argv.slice(2);
+const [cmd, ...args] = process.argv.slice(2);
+let [file, ...rest] = args;
 const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'resume', 'merged', 'find', ...Object.keys(EDITS)];
 if (!COMMANDS.includes(cmd) || (!file && cmd !== 'find')) {
   console.error(USAGE);
@@ -671,6 +684,7 @@ if (!COMMANDS.includes(cmd) || (!file && cmd !== 'find')) {
 }
 
 try {
+  if (!['find', 'init'].includes(cmd)) file = dossierPath(file);
   if (cmd === 'find') {
     const f = find(resolve(file || '.'));
     if (!f) { console.error('dossier: no .claude-plans/*/dossier.json here'); process.exit(1); }
@@ -689,7 +703,9 @@ try {
     const errs = build(file, out);
     if (errs.length) fail(errs, ` in ${file}; nothing was built`);
     console.log(`built: ${resolve(out)} (${Math.round(statSync(out).size / 1024)} KB)`);
-    if (rest.includes('--open')) {
+    if (rest.includes('--open') && !process.stdout.isTTY) {
+      console.log('not opened: --open needs a terminal; headless runs never open a browser');
+    } else if (rest.includes('--open')) {
       const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
       spawn(opener, [resolve(out)], { detached: true, stdio: 'ignore', shell: process.platform === 'win32' }).unref();
     }
