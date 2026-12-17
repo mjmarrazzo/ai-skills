@@ -15,7 +15,7 @@ Lens: <the lens text below>
 Do not write to the dossier.
 ```
 
-If the result block is missing or says `failed`, launch it once more. If it fails again, set the review line to `none: reviewer failed twice, UNREVIEWED` and say so at the gate.
+Save the agent's answer to a file and run `parse-result < <file>`. If it exits 1 or `status` is `failed`, launch it once more. If it fails again, set the review line to `none: reviewer failed twice, UNREVIEWED` and say so at the gate.
 
 ## Lenses
 

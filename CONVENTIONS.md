@@ -10,7 +10,7 @@ skills/<name>/SKILL.md    one skill. Depth goes in skills/<name>/references/*.md
 agents/<name>.md          one subagent: neutral frontmatter + system prompt. install.mjs makes the harness files.
 models.json               tier -> model, per harness. The only place a model name appears.
 tools/dossier/            the dossier CLI and viewer.
-tools/bin/                small scripts skills call (second-opinion).
+tools/bin/                small scripts skills call (parse-result, second-opinion).
 install.mjs               links everything into ~/.ai-skills, ~/.claude, ~/.config/opencode.
 ```
 
@@ -20,6 +20,7 @@ Installed paths that skills may use:
 |---|---|
 | `D` | `node ~/.ai-skills/tools/dossier/dossier.mjs` |
 | `F` | the workspace's `dossier.json` |
+| `parse-result` | `~/.ai-skills/tools/bin/parse-result` |
 | `second-opinion` | `~/.ai-skills/tools/bin/second-opinion` (runner set by the user, in `~/.ai-skills-data/config.json`) |
 | tech briefs | `~/.ai-skills-data/tech-briefs/` |
 
@@ -60,7 +61,7 @@ SUMMARY: <one sentence>
 NOTES: <optional, max 5 lines>
 ```
 
-The caller treats a missing or malformed block as `failed`.
+The caller never reads the block by eye. It runs `parse-result < <answer-file>`, which accepts any layout (one line, bold keys, code fences) and prints JSON. Exit 1 means `failed`.
 
 ## Human in the loop
 

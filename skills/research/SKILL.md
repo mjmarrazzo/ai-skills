@@ -32,7 +32,7 @@ Briefs live in `~/.ai-skills-data/tech-briefs/<ecosystem>/<name>.md`. `D` and `F
 6. Ask the user: "<new|refresh vX to vY> brief on <display name> (kind <kind>, ecosystem <ecosystem>, version <target>). Depth?" Options: standard, shallow, cancel.
    Standard uses every source in `references/sources.md`. Shallow uses the homepage and README only.
 7. Load `references/sources.md`. Launch one `researcher` agent per source, all at the same time. Give each the launch text from that file.
-8. Read each result block. A missing or malformed block counts as `failed`.
+8. Run `parse-result < <file>` on each saved answer. Exit 1 counts as `failed`.
 9. Stop if the homepage (or official docs for a service), the README and the changelog all return `not found` or `failed`. Tell the user: "Not enough sources for an honest brief." Never write a brief from memory.
 10. Write the file:
     - **New:** write every section in the order from `references/brief-format.md`. Set `created` and `updated` to today.
@@ -60,7 +60,7 @@ Briefs live in `~/.ai-skills-data/tech-briefs/<ecosystem>/<name>.md`. `D` and `F
 3. Ask the user: "Research these questions: <numbered list>. Which sources?" Options: the list from step 2, plus "all" and "edit the questions".
    Do not continue until the user answers.
 4. Load `references/sources.md`. Launch one `researcher` agent per chosen source, all at the same time. Give each the questions, the source, its search method from that file, and a budget of 30 lines.
-5. Read each result block. A missing or malformed block counts as `failed`.
+5. Run `parse-result < <file>` on each saved answer. Exit 1 counts as `failed`.
    If a researcher reports a login or auth error, tell the user which tool needs a login. Do not retry.
 6. Write the digest yourself. Do not paste researcher output.
    - For each question: the answer in 1 to 3 sentences, with a citation (URL, `path:line` or issue key). Write "not found" when no source answered it.

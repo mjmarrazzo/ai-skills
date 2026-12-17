@@ -45,7 +45,7 @@ Take finished work to a draft PR and keep its CI green. Never merge.
    - "Check functional domain modeling: IO only at the edges, pure business logic, unit tests with no mocks or fakes."
 2. Launch the `reviewer` agent with the content of that file.
 3. Run `second-opinion <prompt-file>`.
-4. Read the result block at the end of each output. The review failed when the block is missing or malformed, `STATUS` is not `done`, or `second-opinion` exits non-zero.
+4. Save the agent's answer to a file and run `parse-result < <file>`. The review failed when it exits 1, when `status` is not `done`, `STATUS` is not `done`, or `second-opinion` exits non-zero.
    A failed review is never a clean review. Run a failed `reviewer` once more. Failed twice (no `STATUS: done`): stop before section 4. Do not push. Ask the user how to proceed.
    Exit 3 means no runner is set. Ask the user: which CLI gives the second opinion? Options: opencode, codex, claude, skip. Save the answer with `second-opinion --set runner=<cli> [model=<id>]`, then run it again. On skip, record "unavailable".
    Any other failed `second-opinion`: note "second opinion: unavailable" and continue.

@@ -70,7 +70,7 @@ Never edit the plan. Never re-run a failing command without a change first. Neve
    - the repo path (the worktree path if you made one).
    - the command `task.verify.command` and the expected result `task.verify.expect`.
    - the commit prefix: `meta.ticket` if set, else the workspace directory name.
-   Read the result block at the end of its answer. If the block is missing or malformed, the status is `failed`. Go to step 20.
+   Save the agent's answer to a file and run `parse-result < <file>`. Use its JSON `status` and `commit`. Exit 1 means `failed`. Go to step 20.
 19. In inline mode, do the implementer's steps yourself. Read the listed files. Load `fdm`. For a `pure` task, write failing unit tests first. Write the code. Run `task.verify.command`. Fix until it matches `task.verify.expect` (at most 3 attempts). Commit as `<prefix>: <task id> <task title>`.
     Do not look for a result block. The status is `done` if you committed a passing change, `blocked` if a fact outside the code stops you, else `failed`.
 20. Run the check yourself. Do not trust a reported pass. Run `task.verify.command`. Compare the output with `task.verify.expect`.
@@ -81,7 +81,7 @@ Never edit the plan. Never re-run a failing command without a change first. Neve
    - `failed`: load `references/debugging.md` and follow it once for this task. If it ends with a committed fix that passes step 20, go to step 22. If not, run `D done F <id> --blocked "<root-cause report, one line>"` and stop.
 22. Review when the task has `gate` `review` or `eyes`, or `kind` `migration` or `infra`, or it changes a path that contains `auth`, `session`, `token`, `crypto` or `secret`. Otherwise go to step 24.
     Launch the `reviewer` agent with: "Review a diff", the repo path, base commit `<start>`, and the task's `contract`, `preserve` and `tests` as the acceptance criteria.
-23. Read the reviewer's result block. A missing or malformed block, or a `STATUS` other than `done`, is a failed review, never a clean one.
+23. Save the agent's answer to a file and run `parse-result < <file>`. Exit 1, or a `status` other than `done`, is a failed review, never a clean one.
    - Failed review: launch it once more. A second failure: run `D done F <id> --blocked "review failed twice"` and stop.
    - No `[high]` findings: go to step 24.
    - `[high]` findings: fix them (step 18 inputs plus the findings verbatim, or inline). Run step 20, then review once more. If a `[high]` finding remains, run `D done F <id> --blocked "<finding>"` and stop.
