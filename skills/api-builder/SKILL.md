@@ -10,7 +10,8 @@ Design the contract from the callers' jobs, on top of a settled data model. A co
 ## Checklist
 
 1. **Get the data model.** Pick the first that exists:
-   - A dossier: run `D get F foundation.latest` and read the `entity` and `table` blocks.
+   - Loaded from `spec` in this run: read `<workspace>/foundation-data-model.json`, the file `data-model-builder` returned.
+   - A dossier: run `D get F foundation.latest` and read the `entity` and `table` blocks. Exit 2 with `not set` or `nothing at` means no foundation yet.
    - The repo's schema or migrations.
    - Neither: ask the user for it, or establish that there is no persistent state and design from the domain.
 
@@ -52,19 +53,18 @@ Design the contract from the callers' jobs, on top of a settled data model. A co
    - At a glance (3 to 5 lines): resource count, the nesting choice most worth a veto, the riskiest cross-cutting rule, any gap.
    - Callers and jobs, resources, operations table, cross-cutting rules, evolution, gaps for the data model, open questions.
 
-10. **Write into the dossier.** Read `$defs` in `.dossier/dossier.schema.json` next to F for each block before you write it. No foundation revision yet: create it with `D set F foundation @<file>`, where the file holds `{"revisions":[{"v":1,"date":"<YYYY-MM-DD>","blocks":[<first block>]}]}`. Write each further block to a JSON file, then:
-    ```bash
-    D add F foundation.latest.blocks @ops.json
+10. **Return the blocks to `spec`.** Never write `foundation` yourself. `spec` is its only writer.
+    Read `$defs` in `.dossier/dossier.schema.json` next to F for each block. Write one file, `<workspace>/foundation-api.json`:
+    ```json
+    { "blocks": [ ], "decisions": [ ], "summary": "...", "hardestToChange": "...", "gaps": "..." }
     ```
     - Operations: one `table` block, id `api-<name>-ops`. Columns: `Operation`, `Method and path or topic`, `Authz`, `Access pattern`, `Errors`.
     - Request, response and event shapes: one `code` block each (`lang` is `json`, `graphql` or the schema language).
     - Cross-cutting rules and evolution: `note` blocks.
-    - Each nesting or command-versus-CRUD choice: an `architectural` decision with `alternatives`, via `D add F decisions @d.json`.
-    - At a glance: read the current values with `D get F foundation.latest.summary` (and `.hardestToChange`, `.gaps`). Append your lines to them, then merge:
-      ```bash
-      D merge F foundation.latest '{"summary":"...","hardestToChange":"...","gaps":"..."}'
-      ```
+    - Each nesting or command-versus-CRUD choice: an `architectural` decision with `alternatives`, in `decisions`.
+    - `summary`, `hardestToChange`, `gaps`: your at-a-glance lines. `spec` joins them with the data model's lines.
     - A gap for the data model goes in `gaps`. Tell the caller about it.
-    - Run `D validate F`. Fix every problem it prints.
+    - An approved foundation revision is never edited. A change to it goes back to `spec`, which runs `D revise` first.
+    - Not loaded from `spec`: tell the user to load `spec` to write the file into the dossier.
 
 11. **Report.** Give the at-a-glance lines and the gaps. Nothing else.

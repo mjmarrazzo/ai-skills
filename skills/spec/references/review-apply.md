@@ -15,6 +15,8 @@ Not reviewed (0): none
 ```
 
 1. Check that `<slug>` equals `meta.slug` (`D get F meta.slug`). If it does not, stop and ask the user which workspace they mean.
+   Check each revision in the header (`spec v1, plan v1`) against `D get F <section>.latest.v`. If one is older, the review is stale.
+   Stop and tell the user which section moved. Apply nothing.
 2. Accepted `decision <id>` of kind `auto`: `D set F 'decisions[<id>].status' accepted`. An accepted `architectural` decision stays `locked`.
 3. Pushed-back `decision <id>` of kind `auto`: `D set F 'decisions[<id>].status' overridden`. The note is a change request.
    For an `architectural` decision, the note is a change request on the blocks in its `relates`.
@@ -25,6 +27,7 @@ Not reviewed (0): none
 6. Accepted `spec <id>` or `deviation <id>`: write nothing.
 7. Not reviewed items: list them back. They are not approved.
 8. The tool refuses to revise a plan after execution starts. Then a plan push back is new work; tell the user.
-9. Run `D build F --open`. Report one line per change.
-
-The review counts as approval of the revisions in its header only if nothing was pushed back, flagged or left unreviewed.
+9. Approve only when nothing was pushed back, flagged or left unreviewed.
+   Then run `D approve F <section> v<N>` for each revision the header names, and no other. Go in order: foundation, spec, plan.
+   Any push back, flag or unreviewed item: approve nothing. The new revisions go to their gate.
+10. Run `D build F --open`. Report one line per change, and one line per approval.

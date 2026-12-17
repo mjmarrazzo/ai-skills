@@ -453,13 +453,15 @@ function finishTask(doc, file, id, opts) {
 }
 
 // Resolves the workspace the way every skill used to describe in prose.
+// Inside a worktree, .claude-plans lives in the main checkout but the branch is the worktree's.
 function find(dir) {
-  const root = join(dir, '.claude-plans');
+  const common = git(join(dir, 'x'), ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const root = join(common ? dirname(common) : dir, '.claude-plans');
   const all = existsSync(root)
     ? readdirSync(root).map((n) => join(root, n, 'dossier.json')).filter((f) => existsSync(f))
     : [];
   if (!all.length) return null;
-  const branch = git(join(root, 'x'), ['branch', '--show-current']) || '';
+  const branch = git(join(dir, 'x'), ['branch', '--show-current']) || '';
   const key = branch.match(/[A-Z][A-Z0-9]+-\d+/)?.[0];
   const byKey = key && all.filter((f) => f.includes(key.toLowerCase()) || load(f).meta.ticket === key);
   if (byKey?.length === 1) return byKey[0];

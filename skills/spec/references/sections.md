@@ -41,9 +41,11 @@ The parts that cost a migration to undo: stored data, external contracts, event 
   "riskiestInvariant": "<one line, with its source>",
   "ruledOut": "<kinds that do not apply, with a short reason each>",
   "review": "<set after the review>",
-  "blocks": [ ]
+  "blocks": [ { "id": "ent-<name>", "type": "entity", "name": "<name>", "purpose": "<why it exists>", "fields": [ { "name": "<field>", "type": "<type>" } ] } ]
 } ] }
 ```
+
+`blocks` needs at least one block. The CLI rejects an empty list. The builders return the blocks. Spec writes the section.
 
 Add `gaps` only when an access pattern or operation is unserved. Write the five overview lines last.
 
@@ -65,9 +67,11 @@ The human's veto surface: what the work adds, changes and removes. A signature i
   "verification": "<one line: how this gets checked>",
   "veto": [ { "text": "<a choice worth pushing back on>", "ref": "<block id>" } ],
   "review": "<set after the review>",
-  "blocks": [ ]
+  "blocks": [ { "id": "<block id>", "type": "change", "area": "<area>", "op": "add", "title": "<title>", "summary": "<one line>" } ]
 } ] }
 ```
+
+`blocks` needs at least one block. The CLI rejects an empty list.
 
 `veto` holds the 2 to 5 choices most worth a push back. Each `ref` must be a block in this revision.
 

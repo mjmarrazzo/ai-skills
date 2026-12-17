@@ -15,10 +15,12 @@ Write every dossier change through `D`. Never edit `dossier.json` by hand.
 1. If the user pasted text whose first words are `Review of <slug>`: load `references/review-apply.md` and follow it. Then return to the gate the dossier is at (step 17 or step 20).
 2. If the user only asks to see a dossier: find it (step 3), run `D status F` and `D build F --open`.
    Lead the reply with what waits on the user: pending decisions, an open gate, deviations, blocked tasks. Stop.
-3. Find an existing workspace: `F=$(D find)`. It exits 1 when there is none.
-   If one matches, run `D status F` and continue at the first step whose section is missing.
+3. Find an existing workspace: `F=$(D find)`. It exits 1 when there is none. If one matches, run `D status F` and `D get F meta.approvals`.
+   - A section exists but its latest revision has no approval: go to its gate. Foundation and spec: step 17 (`plan-only`: step 20). Plan: step 20.
+   - Otherwise continue at the first step whose section is missing.
+   - `D get` exits 2 with `not set` or `nothing at` for a missing path. That means "absent", not a failure.
 4. Read the context: the repo's AGENTS.md (or CLAUDE.md), the README, the directories the work touches, and `git log -10` there. Also read the ticket if the session has a Jira tool.
-   If the area is unfamiliar or the change touches more than 5 files, load the `research` skill first.
+   Do not research yet. Size first (step 5).
 
 ## Size
 
@@ -29,6 +31,8 @@ Write every dossier change through `D`. Never edit `dossier.json` by hand.
 6. List the foundation kinds the change adds or changes: `persistent-data`, `external-contract`, `event-schema`, `file-format`, `library-interface`.
    A non-empty list moves `direct` up to `plan-only`. When unsure, list the kind.
 7. The user's own words override the tier: "just make the change" is `direct`, "I want a spec" is `full`.
+   Research only after you size. `direct` never loads `research`.
+   For `plan-only` or `full`, load the `research` skill if the area is unfamiliar or the change touches more than 5 files.
 
 The tier decides which sections you fill:
 
@@ -61,8 +65,11 @@ The tier decides which sections you fill:
 
 ## Foundation (only if step 6 listed kinds)
 
-14. Load `data-model-builder` for `persistent-data`. Load `api-builder` for `external-contract` and `event-schema`.
-    Write foundation v1 per `references/sections.md`: `D set F foundation @<workspace>/draft-foundation.json`.
+14. Load `data-model-builder` for `persistent-data`, then `api-builder` for `external-contract` and `event-schema`.
+    Each builder returns `<workspace>/foundation-data-model.json` or `foundation-api.json`. It never writes `foundation`. You are the only writer.
+    Join their `blocks` and overview lines into foundation v1 per `references/sections.md`: `D set F foundation @<workspace>/draft-foundation.json`.
+    Add each returned decision with `D add F decisions @<file>`, and each `open` line with `D add F brief.open "<question>"`.
+    A later change to an approved foundation: run `D revise F foundation --reason "<why>"` first, then write the new revision.
     Review it: load `references/review.md` and run the foundation review.
     In `plan-only`, the foundation goes to the plan gate (step 20). In `full`, it goes to the spec gate (step 17).
 
@@ -72,10 +79,11 @@ The tier decides which sections you fill:
     Review it per `references/review.md` (spec lens, plus `second-opinion`).
 16. Check the word caps in `references/sections.md`. Run `D set F meta.status awaiting-approval` and `D build F --open`.
 17. Ask the user: "Foundation v<N> and spec v<N> are open in the browser. Reviewed by <review line>. Approve foundation v<N> and spec v<N>? Options: approve, push back, I am reading it."
+    Name only the sections that exist. With no foundation, ask about spec v<N> alone.
     In auto mode, skip this gate.
 18. On push back: `D revise F <foundation|spec> --reason "<what the user asked for>"`. Change the new revision.
     Re-review only if the scope or a constraint moved. Rebuild and ask step 17 again.
-    On approval of the named revisions: `D approve F foundation v<N>` and `D approve F spec v<N>`.
+    On approval: run `D approve F <section> v<N>` for each section the question named, and no other.
 
 ## Plan
 
@@ -92,11 +100,12 @@ The tier decides which sections you fill:
     - the count of `auto` decisions still `pending`.
 
     Ask the user: "Approve plan v<N>? Options: approve plan v<N>, push back, I am reading it."
+    In `plan-only` with a foundation, name foundation v<N> in the same question.
 21. On push back: `D revise F plan --reason "<what the user asked for>"`. Change the new revision.
     Re-review only if tasks, order or gates moved. Rebuild and ask step 20 again.
 22. An approval must name the revision ("plan v2 approved", or "approve" to your question that named it).
     Silence, "looks fine" to a different question, or "no comments" is not approval.
-23. On approval: run `D approve F plan v<N>`. It refuses a revision that is not the latest, and sets `meta.status executing`. Tell the user: "Plan v<N> approved. Run the `build` skill to execute it." Stop.
+23. On approval: in `plan-only` with a foundation, first run `D approve F foundation v<N>`. Then run `D approve F plan v<N>`. It refuses a revision that is not the latest, and sets `meta.status executing`. Tell the user: "Plan v<N> approved. Run the `build` skill to execute it." Stop.
     In auto mode, if the user also asked for the build, load the `build` skill instead of stopping.
 
 ## Rules

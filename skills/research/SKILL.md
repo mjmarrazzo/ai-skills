@@ -48,6 +48,8 @@ Briefs live in `~/.ai-skills-data/tech-briefs/<ecosystem>/<name>.md`. `D` and `F
 ## Pre-task mode
 
 1. Write the questions the plan depends on. Use 1 to 5 questions. Each question has one answer that a source can confirm.
+   One question that the local repo can answer: read the repo and answer it yourself, with a `path:line` citation.
+   Skip steps 2 to 5: no source question, no `researcher` agents. Go to step 6.
 2. List the sources you can use:
    - local repo (code, the repo's AGENTS.md (or CLAUDE.md), docs)
    - existing briefs in `~/.ai-skills-data/tech-briefs/`

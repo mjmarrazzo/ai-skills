@@ -68,17 +68,18 @@ Do every step in order. A small change or a spike narrows which entities are in 
     - At a glance (3 to 5 lines): entity count, the riskiest invariant, the hard-to-change choices, any unserved pattern.
     - Entities, invariants, relationships, access patterns, physical design, evolution, open questions.
 
-13. **Write into the dossier.** Read `$defs` in `.dossier/dossier.schema.json` next to F for each block before you write it. No foundation revision yet (`D get F foundation.latest` prints "nothing"): create it with `D set F foundation @<file>`, where the file holds `{"revisions":[{"v":1,"date":"<YYYY-MM-DD>","blocks":[<first block>]}]}`. Write each further block to a JSON file, then run `D add F foundation.latest.blocks @<file>`:
+13. **Return the blocks to `spec`.** Never write `foundation` yourself. `spec` is its only writer.
+    Read `$defs` in `.dossier/dossier.schema.json` next to F for each block. Write one file, `<workspace>/foundation-data-model.json`:
+    ```json
+    { "blocks": [ ], "decisions": [ ], "open": [ ], "summary": "...", "hardestToChange": "...", "riskiestInvariant": "...", "gaps": "..." }
+    ```
     - One `entity` block per entity: `name`, `purpose`, `store`, `fields` (with `nullable` and a `note` on each nullable field), and `invariants` (each with `rule`, `source`, `enforcedBy`).
     - Relationships and access patterns: `table` blocks, ids `tbl-<name>-relationships` and `tbl-<name>-patterns`.
     - Physical design: `code` blocks (DDL, key schema) or `table` blocks (indexes with the patterns they serve).
     - Evolution: a `note` block.
-    - Each modelling choice a reader would question: an `architectural` decision with `alternatives`, via `D add F decisions @<file>`.
-    - At a glance:
-      ```bash
-      D merge F foundation.latest '{"summary":"...","hardestToChange":"...","riskiestInvariant":"...","gaps":"..."}'
-      ```
-    - A blocking open question: `D add F brief.open "<question>"`.
-    - Run `D validate F`. Fix every problem it prints.
+    - Each modelling choice a reader would question: an `architectural` decision with `alternatives`, in `decisions`.
+    - A blocking open question: a line in `open`. `spec` adds it to `brief.open`.
+    - An approved foundation revision is never edited. A change to it goes back to `spec`, which runs `D revise` first.
+    - Not loaded from `spec`: tell the user to load `spec` to write the file into the dossier.
 
 14. **Report.** Give the at-a-glance lines and any gap or approval the user must give. Nothing else.

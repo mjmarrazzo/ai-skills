@@ -8,13 +8,16 @@ description: "Takes finished work on a branch to a draft PR that is ready for re
 Take finished work to a draft PR and keep its CI green. Never merge.
 
 `D` and `F` are the dossier CLI and file (see CONVENTIONS.md). Every step that writes `F` runs only when a dossier exists.
+`D get` on a missing path exits 2 and prints `not set` or `nothing at`. Treat that as "absent", not as a failure.
 
 ## 1. Find the context
 
 1. Run `git rev-parse --abbrev-ref HEAD`. If the branch is `main` or `master`, stop: "Switch to a feature branch first."
 2. Find the base: `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. If that fails, use `main` and say so.
-3. Find the dossier: `F=$(D find)`. If it exits 1, continue without a dossier. Build the PR body from `git log <base>..HEAD`.
+3. Find the dossier in the main checkout, so a worktree finds it too: `F=$(D find "$(git rev-parse --path-format=absolute --git-common-dir)/..")`.
+   If it exits 1, continue without a dossier. Build the PR body from `git log <base>..HEAD`.
 4. With a dossier, run `D status F`. Read `D get F brief` and `D get F spec.latest`. These hold the acceptance criteria.
+   If `meta.branch` has a value other than the current branch, ask the user: use this dossier? Options: yes, no dossier.
 5. Find the ticket key. Use `meta.ticket`, else a branch prefix that matches `^[A-Z][A-Z0-9]+-[0-9]+`. No key: titles have no prefix.
 6. Run `git status --porcelain`. If tracked files are dirty, list them and stop. Do not stage, stash or commit for the user.
 7. Run `git diff --stat <base>...HEAD`. If the diff is empty, stop: "Nothing to ship."
@@ -23,13 +26,15 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 
 1. Load `references/gates.md`. Detect the commands for format, lint, typecheck, build and tests.
 2. Run them in that order. Stop at the first class that fails.
-3. Run each plan task's `verify` command: `D get F plan.latest.blocks`. Skip tasks that `execution.tasks` marks `skipped`.
+3. Run each plan task's `verify.command`: `D get F plan.latest.blocks`. Skip tasks that `execution.tasks` marks `skipped`.
+   Compare each output with the task's `verify.expect`. A pass needs exit code 0 and a match. Exit code 0 alone is not a pass.
 4. Read `git diff <base>...HEAD` for diff sanity. Flag debug prints, commented-out code, secrets, stray files, comments that restate the code.
-5. Record each check, pass or fail, when the dossier has `execution`:
-   `D add F execution.verification '{"name":"tests","command":"npm test","result":"pass"}'`
+5. Run `git rev-parse HEAD` before the gates. Record each check, pass or fail, with that sha, when the dossier has `execution`:
+   `D add F execution.verification '{"name":"tests","command":"npm test","result":"pass","detail":"at <sha>"}'`
    A tool that is not configured is `"result":"skipped"` with `"detail":"not configured"`. Never record a pass for a check that did not run.
 6. Report one line per check: name, command, result. On a failure, show the first 20 lines of output only.
 7. If a gate fails: fix the cause (step 6 rules), commit, and run the gates again. Stop after 3 failed attempts and report.
+8. Evidence counts only for the sha it ran on. Any commit after the gates moves HEAD. Then run section 2 again before you push.
 
 ## 3. Review the diff
 
@@ -38,11 +43,14 @@ Take finished work to a draft PR and keep its CI green. Never merge.
    - the acceptance criteria from step 1.4, or the commit messages without a dossier
    - "Check functional domain modeling: IO only at the edges, pure business logic, unit tests with no mocks or fakes."
 2. Launch the `reviewer` agent with the content of that file.
-3. Run `second-opinion <prompt-file>`. If it exits non-zero, note "second opinion: unavailable" and continue.
-4. Merge both finding lists. Drop exact duplicates. Keep the most severe first.
-5. Show the findings to the user. For each `high` finding, ask the user: fix now, or ship as is? Options: fix, ship, drop.
-6. Fix each finding the user chose to fix (step 6 rules). Then run step 2 again.
-7. With a dossier, record each `high` finding the user chose to ship as an `architectural` decision with its reason: `D add F decisions @<file>`.
+3. Run `second-opinion <prompt-file>`.
+4. Read the result block at the end of each output. The review failed when the block is missing or malformed, `STATUS` is not `done`, or `second-opinion` exits non-zero.
+   A failed review is never a clean review. Run a failed `reviewer` once more. Still failed: show "review: failed" to the user with the findings.
+   A failed `second-opinion`: note "second opinion: unavailable" and continue.
+5. Merge the finding lists of the reviews with `STATUS: done`. Drop exact duplicates. Keep the most severe first.
+6. Show the findings to the user. For each `high` finding, ask the user: fix now, or ship as is? Options: fix, ship, drop.
+7. Fix each finding the user chose to fix (step 6 rules). Then run section 2 again.
+8. With a dossier, record each `high` finding the user chose to ship as an `architectural` decision with its reason: `D add F decisions @<file>`.
 
 ## 4. Push and open the PR
 
@@ -60,7 +68,7 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 ## 5. Watch the checks
 
 1. Run `gh pr checks <number> --watch`. It returns when no check is pending.
-2. If every check passes, go to step 7.
+2. If every check passes, go to section 7.
 3. If a check fails, load `references/ci-triage.md`. Pull logs for each failed check:
    `gh run view <run-id> --log-failed`
 4. Classify each failed check as `real`, `flaky` or `external`. Cite the log line for each verdict.
@@ -70,8 +78,8 @@ Take finished work to a draft PR and keep its CI green. Never merge.
    - `real`: reproduce the failing command locally, then fix it (step 6 rules).
    - `flaky`: `gh run rerun <run-id> --failed`. One rerun per check. A second failure makes it `real`.
    - `external`: show the check's link. The user clears it.
-8. Commit fixes as `<TICKET>: fix <check name>` (no prefix without a key). Push with `git push`. Never force-push.
-9. Go back to step 5.1. Stop after 3 rounds and report what is still red.
+8. Commit fixes as `<TICKET>: fix <check name>` (no prefix without a key). Run section 2 again on the new HEAD. Push with `git push`. Never force-push.
+9. Go back to section 5, step 1. Stop after 3 rounds and report what is still red.
 
 ## 6. Rules for any code change
 

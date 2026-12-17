@@ -21,12 +21,14 @@ about to write.
 | Command | Use |
 |---|---|
 | `D status F` | A few lines: what exists, which revision, what is pending. Read this before anything else. |
-| `D get F <path>` | Read one part. Prefer it to reading the whole file. |
+| `D get F <path>` | Read one part. Prefer it to reading the whole file. A missing path exits 2 and prints `not set` or `nothing at`: treat that as absent. |
 | `D set F <path> <value>` | Replace what is at the path. Creates a missing key. |
 | `D merge F <path> <object>` | Set some fields of an object and keep the rest. |
 | `D add F <path> <value>` | Append to an array. |
 | `D remove F <path>` | Delete a key or an array item. |
-| `D revise F <foundation\|spec\|plan> --reason "<why>"` | Open the next revision as a copy of the current one. |
+| `D revise F <foundation\|spec\|plan> --reason "<why>"` | Open the next revision as a copy of the current one. Sets `meta.status` `planning`. The new revision needs a new approval. |
+| `D approve F <foundation\|spec\|plan> v<N>` | Record a person's approval of the latest revision. For `plan`, sets `meta.status` `executing`. |
+| `D resume F` | After a stop (`needs-you`), the only way back to `executing`. Refuses when the plan is not approved. |
 | `D validate F` | Check without changing anything. |
 | `D build F --open` | Validate, write `dossier.html`, open it in the browser. |
 
@@ -40,8 +42,8 @@ needs no `id` of its own then; the path supplies it.
 the workspace and pass `@<file>`, or pipe it and pass `-`. Shell quoting breaks long inline JSON.
 
 **Every write is checked.** A command that would leave the file invalid prints one line per
-problem, exits 1 and changes nothing. Fix the value and run it again. If you change the file with
-the Edit tool instead (fine for a prose fix), run `D validate F` afterwards.
+problem, exits 1 and changes nothing. Fix the value and run it again. Every write goes through `D`,
+prose fixes included. Never edit `dossier.json` by hand.
 
 ## What goes where
 
@@ -49,7 +51,7 @@ the Edit tool instead (fine for a prose fix), run `D validate F` afterwards.
 |---|---|---|
 | `meta` | title, ticket, branch, PR, tier, oversight, status | whoever creates the workspace; status by each phase |
 | `brief` | goal, why, constraints with sources, out of scope, discovery Q&A, open questions, which foundations apply, repo orientation | discovery |
-| `foundation` | data model and contracts: `entity`, `table`, `code`, `note` blocks | foundation phase |
+| `foundation` | data model and contracts: `entity`, `table`, `code`, `note` blocks | spec only. The builders return blocks to it. |
 | `spec` | what is added, modified or removed: `change`, `behavior`, `table`, `code`, `note` blocks | spec phase |
 | `decisions` | design choices, and calls made for the user | every phase |
 | `plan` | `task` blocks | plan phase |
@@ -58,6 +60,7 @@ the Edit tool instead (fine for a prose fix), run `D validate F` afterwards.
 
 `meta.status` is `planning` while drafting, `awaiting-approval` while a human gate is open,
 `executing` during execution, `needs-you` when the run has stopped on a person, `done` at the end.
+Only `D approve F plan v<N>` and `D resume F` set `executing`. `D set F meta.status executing` is refused.
 
 ## Ids
 
@@ -129,7 +132,9 @@ Created when execution starts, against one plan revision:
 - **Next task:** `D next-task F` prints JSON with `state`:
   - `ready`: `task` is claimed. `implements` holds its spec and foundation blocks. If `stopAfter` is true, stop after `done`.
   - `waiting`: a person must act (`reason` says what). It hands out nothing while `meta.status` is not `executing`.
-    A `live` task waits before it starts; after a person approves, run `next-task --go <id>`.
+    A `live` task waits before it starts, also when a crashed run left it `in-progress`.
+    Ask a question that names the task. After the person approves it, run `next-task --go <id>`.
+    A "continue" to a stop is not approval of a live task.
   - `blocked`: no task is ready. `complete`: every task is done or skipped.
   Only one runner per dossier. A task left `in-progress` comes back with `resumed: true`; check `git log` before redoing it.
 - **Task result:** `D done F <id>` with exactly one of `--commit <sha>` (must exist), `--blocked "<why>"`, `--skipped "<why>"`.

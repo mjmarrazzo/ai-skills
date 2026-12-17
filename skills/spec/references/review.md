@@ -33,6 +33,7 @@ Lens: "The design is approved; do not propose another. Would a literal executor 
 Run it next to the `reviewer` agent, on a model from another vendor.
 
 1. Export the sections: `D get F <section>.latest > <workspace>/review-<section>.json`. Export the contract sections the lens needs the same way.
+   An export that exits 2 with `not set` or `nothing at` means the section is absent. Leave it out of the inputs.
 2. Write the launch text above to `<workspace>/review-prompt.md`, with the exported file names in place of the `get` commands.
 3. Run `second-opinion <workspace>/review-prompt.md <workspace>/review-*.json`.
 4. A non-zero exit means it is unavailable. Record that in the review line and go on.
