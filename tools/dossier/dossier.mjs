@@ -464,6 +464,9 @@ function find(dir) {
     ? readdirSync(root).map((n) => join(root, n, 'dossier.json')).filter((f) => existsSync(f))
     : [];
   if (!all.length) return null;
+  const top = git(join(dir, 'x'), ['rev-parse', '--show-toplevel']);
+  const bound = all.filter((f) => load(f).execution?.repo === top);
+  if (bound.length === 1) return bound[0];
   const branch = git(join(dir, 'x'), ['branch', '--show-current']) || '';
   const key = branch.match(/[A-Z][A-Z0-9]+-\d+/)?.[0];
   const byKey = key && all.filter((f) => f.includes(key.toLowerCase()) || load(f).meta.ticket === key);
@@ -507,7 +510,8 @@ function approve(doc, section, v) {
   if (!latest) throw new Error(`${section}: not written`);
   if (n !== latest) throw new Error(`${section}: latest is v${latest}; an approval must name it (got ${v || 'nothing'})`);
   doc.meta.approvals = [...(doc.meta.approvals || []), { section, v: n, date: today() }];
-  doc.meta.status = section === 'plan' ? 'executing' : 'planning';
+  // Re-approving never clears a gate stop; only resume does.
+  if (doc.meta.status !== 'needs-you') doc.meta.status = section === 'plan' ? 'executing' : 'planning';
   return `${section} v${n} approved; meta.status ${doc.meta.status}`;
 }
 
