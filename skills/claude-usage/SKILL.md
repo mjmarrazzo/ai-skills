@@ -1,6 +1,6 @@
 ---
 name: claude-usage
-description: Reads the five-hour and seven-day utilization of the Claude Code subscription, so the agent can decide whether to fan out or start a long run. Claude Code subscription only. Not for the AI gateway. Triggers - "check my usage", "how much headroom is left", "am I near my limit", "claude usage", and before parallel fan-out or a long batch. Not for a small one-off task.
+description: "Reads the five-hour and seven-day utilization of the Claude Code subscription, so the agent can decide whether to fan out or start a long run. Claude Code subscription only. Not for the AI gateway. Triggers - \"check my usage\", \"how much headroom is left\", \"am I near my limit\", \"claude usage\", and before parallel fan-out or a long batch. Not for a small one-off task."
 ---
 
 # claude-usage

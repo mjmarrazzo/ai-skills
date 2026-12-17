@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Takes finished work on a branch to a draft PR that is ready for review, and keeps CI green. Runs the repo's gates, gets an independent review, opens the PR with gh, then triages failed checks. Triggers "ship it", "open the PR", "make the PR", "ready for review", "run the checks", "is this ready", "CI is failing". Not for PR review comments (pr-review-triage) or merging.
+description: "Takes finished work on a branch to a draft PR that is ready for review, and keeps CI green. Runs the repo's gates, gets an independent review, opens the PR with gh, then triages failed checks. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging."
 ---
 
 # ship

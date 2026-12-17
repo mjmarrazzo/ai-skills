@@ -1,6 +1,6 @@
 ---
 name: pr-review-triage
-description: Triages unresolved review threads on one PR. Grades each comment against the dossier, proposes fix or won't-fix, gets one approval, applies fixes, commits, pushes and replies with the fix SHA. Triggers - "handle the PR comments", "respond to copilot/coderabbit/codex", "address the review feedback", "the bots commented". Not for CI failures or for opening a PR (use `ship`).
+description: "Triages unresolved review threads on one PR. Grades each comment against the dossier, proposes fix or won't-fix, gets one approval, applies fixes, commits, pushes and replies with the fix SHA. Triggers - \"handle the PR comments\", \"respond to copilot/coderabbit/codex\", \"address the review feedback\", \"the bots commented\". Not for CI failures or for opening a PR (use `ship`)."
 ---
 
 # pr-review-triage

@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Plans engineering work into a reviewed dossier before any code. Sizes it (direct, plan-only, full), asks discovery questions, settles data and contracts, drafts spec and plan, gets them reviewed, stops for approval. Also opens a dossier and applies a pasted "Review of <slug>". Triggers: plan this, spec this, new feature, refactor, migration, open the dossier. Not for writing code (use build).
+description: "Plans engineering work into a reviewed dossier before any code. Sizes it (direct, plan-only, full), asks discovery questions, settles data and contracts, drafts spec and plan, gets them reviewed, stops for approval. Also opens a dossier and applies a pasted \"Review of <slug>\". Triggers: plan this, spec this, new feature, refactor, migration, open the dossier. Not for writing code (use build)."
 ---
 
 # spec

@@ -1,6 +1,6 @@
 ---
 name: data-model-builder
-description: Designs or reviews persistent data - a new table or entity, a schema change, or a port between stores (DynamoDB to Postgres/DSQL). Derives keys and indexes from invariants and access patterns. Triggers - "design the schema", "model this data", "what indexes do we need", "review this data model", "how should I store X". Not for API design (`api-builder`) or query tuning on an unchanged schema.
+description: "Designs or reviews persistent data - a new table or entity, a schema change, or a port between stores (DynamoDB to Postgres/DSQL). Derives keys and indexes from invariants and access patterns. Triggers - \"design the schema\", \"model this data\", \"what indexes do we need\", \"review this data model\", \"how should I store X\". Not for API design (`api-builder`) or query tuning on an unchanged schema."
 ---
 
 # data-model-builder

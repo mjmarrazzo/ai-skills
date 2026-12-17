@@ -1,6 +1,6 @@
 ---
 name: api-builder
-description: Designs or reviews an external contract - REST endpoints, event or webhook payloads, a GraphQL schema, an RPC interface. Starts from the data model and callers. Triggers - "design the API for", "what endpoints do we need", "design the event payload", "review this API", "how do we paginate", "versioning the API". Not for table design (`data-model-builder`) or implementing an existing contract.
+description: "Designs or reviews an external contract - REST endpoints, event or webhook payloads, a GraphQL schema, an RPC interface. Starts from the data model and callers. Triggers - \"design the API for\", \"what endpoints do we need\", \"design the event payload\", \"review this API\", \"how do we paginate\", \"versioning the API\". Not for table design (`data-model-builder`) or implementing an existing contract."
 ---
 
 # api-builder

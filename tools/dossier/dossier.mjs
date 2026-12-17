@@ -334,6 +334,7 @@ function save(file, doc) {
 
 const EDITS = {
   set(doc, path, value) {
+    if (path === 'meta.status' && value === 'executing') throw new Error('meta.status executing: use approve (first run) or resume (after a stop)');
     const { parent, key } = locate(doc, path, true);
     const last = parsePath(path).at(-1);
     const byId = Array.isArray(last) && !/^-?\d+$/.test(last[0]);
@@ -365,6 +366,7 @@ function revise(doc, name, reason) {
   if (!revs?.length) throw new Error(`${name}: nothing to revise yet; write v1 with "set ${name}"`);
   if (name === 'plan' && doc.execution) throw new Error('plan: frozen once execution exists; record a deviation instead');
   if (!reason) throw new Error('--reason is required');
+  doc.meta.status = 'planning';
   const next = structuredClone(revs.at(-1));
   delete next.review;
   revs.push({ ...next, v: revs.length + 1, date: today(), reason });
@@ -387,8 +389,11 @@ function git(file, args) {
 function nextTask(doc, file, opts) {
   const plan = doc.plan?.revisions.at(-1);
   if (!plan) throw new Error('plan: not written');
+  if (!planApproved(doc, plan.v)) {
+    return { state: 'waiting', reason: `plan v${plan.v} is not approved. A person approves, then: approve <file> plan v${plan.v}` };
+  }
   if (doc.meta.status !== 'executing') {
-    return { state: 'waiting', reason: `meta.status is "${doc.meta.status}". A person approves, then: set meta.status executing` };
+    return { state: 'waiting', reason: `stopped for a person (meta.status ${doc.meta.status}). After they say continue: resume <file>` };
   }
   if (!doc.execution) {
     const baseSha = git(file, ['rev-parse', 'HEAD']);
@@ -409,9 +414,8 @@ function nextTask(doc, file, opts) {
     if (counts.done === counts.total) return { state: 'complete', ...counts };
     return { state: 'blocked', reason: 'no task is ready: every remaining task is blocked or depends on one', ...counts };
   }
-  if (!resumed && pick.gate === 'live' && opts.go !== pick.id) {
-    doc.meta.status = 'needs-you';
-    return { state: 'waiting', reason: `${pick.id} is a live task: a person approves, then: set meta.status executing, and next-task --go ${pick.id}`, task: pick, ...counts };
+  if (pick.gate === 'live' && opts.go !== pick.id) {
+    return { state: 'waiting', reason: `${pick.id} is a live task: a person approves it, then: next-task <file> --go ${pick.id}`, task: pick, ...counts };
   }
   const entry = ex.tasks.find((t) => t.id === pick.id);
   if (entry) entry.status = 'in-progress';
@@ -460,6 +464,16 @@ function find(dir) {
   const byKey = key && all.filter((f) => f.includes(key.toLowerCase()) || load(f).meta.ticket === key);
   if (byKey?.length === 1) return byKey[0];
   return all.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+}
+
+const planApproved = (doc, v) => (doc.meta.approvals || []).some((a) => a.section === 'plan' && a.v === v);
+
+// The only way back to executing after a stop; it refuses when the plan itself is not approved.
+function resumeRun(doc) {
+  const v = doc.execution?.planRev ?? doc.plan?.revisions.at(-1)?.v;
+  if (!planApproved(doc, v)) throw new Error(`plan v${v} is not approved; run approve first`);
+  doc.meta.status = 'executing';
+  return 'meta.status executing';
 }
 
 function approve(doc, section, v) {
@@ -588,6 +602,7 @@ const USAGE = `usage: dossier.mjs <command> ...
   revise   <dossier.json> <foundation|spec|plan> --reason <why>
   find     [repo-dir]                         print the active workspace's dossier.json (branch ticket key, else newest)
   approve  <dossier.json> <foundation|spec|plan> v<N>   record an approval of the latest revision; plan sets meta.status executing
+  resume   <dossier.json>                     continue after a stop (needs-you); refuses if the plan is not approved
   next-task <dossier.json> [--go <task-id>]   claim the next task; JSON "state": ready | waiting | blocked | complete
   done     <dossier.json> <task-id> --commit <sha> [--note n] | --blocked <why> | --skipped <why>
 
@@ -610,7 +625,7 @@ function fail(errs, tail) {
 }
 
 const [cmd, file, ...rest] = process.argv.slice(2);
-const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'find', ...Object.keys(EDITS)];
+const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'resume', 'find', ...Object.keys(EDITS)];
 if (!COMMANDS.includes(cmd) || (!file && cmd !== 'find')) {
   console.error(USAGE);
   process.exit(2);
@@ -654,6 +669,8 @@ try {
       done = `${rest[0]} v${revise(doc, rest[0], flags(rest.slice(1)).reason)} opened`;
     } else if (cmd === 'next-task') {
       print = JSON.stringify(nextTask(doc, file, flags(rest)), null, 2);
+    } else if (cmd === 'resume') {
+      done = resumeRun(doc);
     } else if (cmd === 'approve') {
       done = approve(doc, rest[0], rest[1]);
     } else if (cmd === 'done') {

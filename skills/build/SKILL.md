@@ -1,6 +1,6 @@
 ---
 name: build
-description: Runs an approved dossier plan task by task. Launches the implementer per task and reviews gated or risky tasks. It records status and deviations in the dossier, debugs failures to root cause, and runs the final checks. Triggers: "build it", "execute the plan", "implement the plan", "run the plan", "continue the build". Not for writing the plan (use spec) or opening the PR (use ship).
+description: "Runs an approved dossier plan task by task. Launches the implementer per task and reviews gated or risky tasks. It records status and deviations in the dossier, debugs failures to root cause, and runs the final checks. Triggers: \"build it\", \"execute the plan\", \"implement the plan\", \"run the plan\", \"continue the build\". Not for writing the plan (use spec) or opening the PR (use ship)."
 ---
 
 # build

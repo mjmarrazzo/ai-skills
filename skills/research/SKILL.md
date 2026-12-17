@@ -1,6 +1,6 @@
 ---
 name: research
-description: Writes or refreshes a durable tech brief on one library, service, platform or CLI tool. Also answers specific questions before planning and writes a cited digest. Triggers: "brief on X", "research X", "how does X work", "refresh the X brief", "research before planning", "what do we already know about Y". Not for fixing a bug or reviewing a PR.
+description: "Writes or refreshes a durable tech brief on one library, service, platform or CLI tool. Also answers specific questions before planning and writes a cited digest. Triggers: \"brief on X\", \"research X\", \"how does X work\", \"refresh the X brief\", \"research before planning\", \"what do we already know about Y\". Not for fixing a bug or reviewing a PR."
 ---
 
 # research

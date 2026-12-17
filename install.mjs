@@ -45,11 +45,12 @@ function parseAgent(file) {
   return { ...meta, body: m[2] };
 }
 
-const CLAUDE_TOOLS = { read: 'Read, Grep, Glob, Bash', web: 'Read, Grep, Glob, Bash, WebFetch, WebSearch', edit: null };
+// A deny list, not an allow list, so read-only agents keep skills and connected tools (Jira, Confluence).
+const CLAUDE_DENY = { read: 'Write, Edit, NotebookEdit, WebFetch, WebSearch', web: 'Write, Edit, NotebookEdit', edit: null };
 
 function claudeAgent(a) {
-  const tools = CLAUDE_TOOLS[a.access];
-  return `---\nname: ${a.name}\ndescription: ${a.description}\nmodel: ${models.claude[a.tier]}\n${tools ? `tools: ${tools}\n` : ''}---\n<!-- ${MARK}; edit agents/${a.name}.md -->\n${a.body}`;
+  const deny = CLAUDE_DENY[a.access];
+  return `---\nname: ${a.name}\ndescription: ${JSON.stringify(a.description)}\nmodel: ${models.claude[a.tier]}\n${deny ? `disallowedTools: ${deny}\n` : ''}---\n<!-- ${MARK}; edit agents/${a.name}.md -->\n${a.body}`;
 }
 
 function opencodeAgent(a) {
@@ -58,7 +59,7 @@ function opencodeAgent(a) {
   if (a.access === 'read') rules.push(['webfetch', '*', 'deny']);
   rules.push(['shell', 'git push*', 'deny']);
   const perms = rules.map(([action, resource, effect]) => `  - action: ${action}\n    resource: "${resource}"\n    effect: ${effect}`).join('\n');
-  return `---\ndescription: ${a.description}\nmode: subagent\nmodel: ${models.opencode[a.tier]}\npermissions:\n${perms}\n---\n<!-- ${MARK}; edit agents/${a.name}.md -->\n${a.body}`;
+  return `---\ndescription: ${JSON.stringify(a.description)}\nmode: subagent\nmodel: ${models.opencode[a.tier]}\npermissions:\n${perms}\n---\n<!-- ${MARK}; edit agents/${a.name}.md -->\n${a.body}`;
 }
 
 function writeGenerated(at, text) {
@@ -75,6 +76,13 @@ const oldBriefs = join(HOME, '.claude', 'data', 'tech-briefs');
 if (!existsSync(data)) {
   if (existsSync(oldBriefs)) link(oldBriefs, data);
   else mkdirSync(data, { recursive: true });
+}
+
+// An unquoted "key: value" inside a description breaks YAML and the harness silently drops the skill.
+for (const name of readdirSync(join(REPO, 'skills'))) {
+  const head = readFileSync(join(REPO, 'skills', name, 'SKILL.md'), 'utf8').match(/^---\n([\s\S]*?)\n---/)?.[1] || '';
+  const desc = head.match(/^description: (.*)$/m)?.[1];
+  if (!desc || (!/^".*"$/.test(desc) && /: /.test(desc))) { console.error(`skills/${name}/SKILL.md: description missing or needs quotes`); process.exit(1); }
 }
 
 // OpenCode also reads ~/.claude/skills, so one link serves both harnesses.

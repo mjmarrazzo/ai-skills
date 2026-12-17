@@ -1,6 +1,6 @@
 ---
 name: plain
-description: Rewrites dense text into plain English for a busy senior engineer, with rules taken from ASD-STE100. For dossier fields, PR bodies, status reports, handoffs, agent prompts. Keeps every fact, id, path and number. Triggers: "plain", "humanize", "make this readable", "too dense", "STE rewrite", "simplify this text". Not for code comments or marketing copy.
+description: "Rewrites dense text into plain English for a busy senior engineer, with rules taken from ASD-STE100. For dossier fields, PR bodies, status reports, handoffs, agent prompts. Keeps every fact, id, path and number. Triggers: \"plain\", \"humanize\", \"make this readable\", \"too dense\", \"STE rewrite\", \"simplify this text\". Not for code comments or marketing copy."
 ---
 
 # plain

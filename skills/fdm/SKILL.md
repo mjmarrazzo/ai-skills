@@ -1,6 +1,6 @@
 ---
 name: fdm
-description: Functional domain modeling for every code change. IO only at the edges, business logic in pure functions, unit tests with no mocks or fakes, e2e tests (Playwright, REST Assured) for the IO. Loaded by build, ship, and the implementer and reviewer agents. Triggers: FDM, push IO to the edge, keep the domain pure, where should this logic live. Not for docs-only or config-only changes.
+description: "Functional domain modeling for every code change. IO only at the edges, business logic in pure functions, unit tests with no mocks or fakes, e2e tests (Playwright, REST Assured) for the IO. Loaded by build, ship, and the implementer and reviewer agents. Triggers: FDM, push IO to the edge, keep the domain pure, where should this logic live. Not for docs-only or config-only changes."
 ---
 
 # fdm
