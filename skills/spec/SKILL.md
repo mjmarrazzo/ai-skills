@@ -49,7 +49,7 @@ The tier decides which sections you fill:
    - Ask only what the repo cannot answer: success criteria, a constraint, scope, or a design fork. Give options where you can.
    - For `direct`, ask only the tier check unless the request is ambiguous.
 9. Ask at most one follow-up round. Stop asking when you can draft.
-10. Auto mode applies only when the user said so ("go full auto", "don't ask"). In auto mode, skip steps 8 and 9.
+10. Auto mode applies only when the user said so ("go full auto", "don't ask"). Rules: `~/.ai-skills/CONVENTIONS.md` § Modes. In auto mode, skip steps 8 and 9, and pass `--oversight auto` in step 12.
     Record each assumption you would have asked about as an `auto` decision (shape in `<workspace>/.dossier/GUIDE.md`, section Decisions).
 
 ## Workspace
@@ -80,7 +80,7 @@ The tier decides which sections you fill:
 16. Check the word caps in `references/sections.md`. Run `D set F meta.status awaiting-approval` and `D build F --open`.
 17. Ask the user: "Foundation v<N> and spec v<N> are open in the browser. Reviewed by <review line>. Approve foundation v<N> and spec v<N>? Options: approve, push back, I am reading it."
     Name only the sections that exist. With no foundation, ask about spec v<N> alone.
-    In auto mode, skip this gate.
+    In auto mode, do not ask. Run `D approve F <section> v<N> --by auto` for each section the question would name.
 18. On push back: `D revise F <foundation|spec> --reason "<what the user asked for>"`. Change the new revision.
     Re-review only if the scope or a constraint moved. Rebuild and ask step 17 again.
     On approval: run `D approve F <section> v<N>` for each section the question named, and no other.
@@ -101,12 +101,14 @@ The tier decides which sections you fill:
 
     Ask the user: "Approve plan v<N>? Options: approve plan v<N>, push back, I am reading it."
     In `plan-only` with a foundation, name foundation v<N> in the same question.
+    In auto mode, do not ask. Go to step 23 and pass `--by auto` to each `D approve`.
 21. On push back: `D revise F plan --reason "<what the user asked for>"`. Change the new revision.
     Re-review only if tasks, order or gates moved. Rebuild and ask step 20 again.
 22. An approval must name the revision ("plan v2 approved", or "approve" to your question that named it).
     Silence, "looks fine" to a different question, or "no comments" is not approval.
 23. On approval: in `plan-only` with a foundation, first run `D approve F foundation v<N>`. Then run `D approve F plan v<N>`. It refuses a revision that is not the latest, and sets `meta.status executing`. Tell the user: "Plan v<N> approved. Run the `build` skill to execute it." Stop.
-    In auto mode, if the user also asked for the build, load the `build` skill instead of stopping.
+    In auto mode, if the user also asked for the build, load the `build` skill instead of stopping. Otherwise print the exact next command: "Run the `build` skill on <F>."
+
 
 ## Rules
 

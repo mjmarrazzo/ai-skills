@@ -107,7 +107,7 @@ The user names one comment only ("fix the typo on line 42")? Fix that one direct
 
 ## Auto mode
 
-Only when the user asked for auto mode in their own words:
+Only in auto mode (`~/.ai-skills/CONVENTIONS.md` § Modes). This section replaces the first-option rule there:
 - Apply only `fix` verdicts with `high` confidence. Do steps 11 to 15 for them.
 - For every other verdict, add an `auto` decision with `D add F decisions @<file>`. Use `phase: execution` and put the thread URL in `why`. Leave the thread open.
 - Never post to a human's thread. Never resolve a human's thread.

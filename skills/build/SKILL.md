@@ -20,12 +20,13 @@ All code follows the `fdm` skill. Put IO only at the edges. Put business logic i
 
 ## Approve
 
-Do these steps before you create a branch or a worktree. Auto mode never skips them.
+Do these steps before you create a branch or a worktree. Modes and the review loop: `~/.ai-skills/CONVENTIONS.md` § Modes, § Review loop.
 
 4. Run `D get F meta.approvals`. Look for an entry with `section` `plan` and `v` equal to the latest plan revision.
    - Absent: ask the user: approve plan v<N> (<count> tasks)? Options: approve plan v<N>, no.
    - Only an answer that approves this revision counts. Silence is not approval.
    - On approve: run `D approve F plan v<N>`. On no: stop.
+   - Auto mode: do not ask. Run `D approve F plan v<N> --by auto`.
 5. Run `D get F meta.status`. If it prints `needs-you` (a stop after a gate), ask the user one question: continue the build? Options: yes, no.
    On yes: run `D resume F`. On no: stop. "Continue" never approves a live task (step 14).
    If it prints `planning` (a revise moved a run in progress back), do not run `D resume`. Tell the user: approve the new foundation, spec and plan revisions, then approve the plan again. Stop. The user approves them with the `spec` skill, then runs `build` again.
@@ -44,7 +45,7 @@ Do these steps before you create a branch or a worktree. Auto mode never skips t
 10. Run `D set F meta.branch <branch>`.
     Remember the worktree path as `<worktree>`. The first `D next-task` call (step 12) binds the run to it.
 11. Pick the mode. With 1 or 2 tasks, run them inline (step 19). With 3 or more, launch the `implementer` agent per task (step 18). The user can override either way.
-    In auto mode (the user asked for it in their own words), record steps 7 and 11 as `auto` decisions instead of asking (GUIDE.md § Decisions).
+    In auto mode, record steps 7 and 11 as `auto` decisions instead of asking (GUIDE.md § Decisions).
 
 ## Loop
 
@@ -82,10 +83,10 @@ Never edit the plan. Never re-run a failing command without a change first. Neve
 22. Review when the task has `gate` `review` or `eyes`, or `kind` `migration` or `infra`, or it changes a path that contains `auth`, `session`, `token`, `crypto` or `secret`. Otherwise go to step 24.
     Launch the `reviewer` agent with: "Review a diff", the repo path, base commit `<start>`, and the task's `contract`, `preserve` and `tests` as the acceptance criteria.
 23. Save the agent's answer to a file and run `parse-result < <file>`. Exit 1, or a `status` other than `done`, is a failed review, never a clean one.
-   - Failed review: launch it once more. A second failure: run `D done F <id> --blocked "review failed twice"` and stop.
-   - No `[high]` findings: go to step 24.
-   - `[high]` findings: fix them (step 18 inputs plus the findings verbatim, or inline). Run step 20, then review once more. If a `[high]` finding remains, run `D done F <id> --blocked "<finding>"` and stop.
-   - List `[medium]` and `[low]` findings to the user at the next stop. Do not fix them unasked.
+   - Run the review loop (CONVENTIONS.md § Review loop). Fix with the step 18 inputs plus the findings verbatim, or inline. Run step 20 after each fix.
+   - A second failed review: run `D done F <id> --blocked "review failed twice"` and stop.
+   - An open `[high]` at the cap in auto mode: run `D done F <id> --blocked "<finding>"` and stop.
+   - List `[low]` findings to the user at the next stop. Do not fix them unasked.
 24. Get the sha: `git rev-parse HEAD`. Run `D done F <id> --commit <sha>`.
 25. Record each `DEVIATION: planned X, did Y, because Z` line from NOTES, and each difference the reviewer found. Write the JSON to a file in the workspace, then run `D add F execution.deviations @<file>`. Fields:
    - `id` `dev-<short-name>`, `task` the task id, `planned`, `actual`, `why`.

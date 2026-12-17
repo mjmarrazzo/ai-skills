@@ -43,6 +43,7 @@ Run it next to the `reviewer` agent, on a model from another vendor.
 ## Apply the findings
 
 1. Fix each valid finding in the current revision with `D set` or `D merge`. Review fixes never open a new revision. Ids stay the same.
+   Run the review loop in `~/.ai-skills/CONVENTIONS.md` § Review loop: at most 2 rounds, stop early on no `high` and no `medium`.
 2. Drop a finding that contradicts a constraint in `brief.constraints`. If it was `high`, record why as an `architectural` decision.
 3. A plan finding that argues for another design is a spec concern. Raise it with the user; do not rework the plan around it.
 4. Set the review line: `D set F <section>.latest.review "<line>"`. Name every reviewer that ran or failed, the count of findings, and what you did with them:

@@ -24,10 +24,11 @@ For an explicit rewrite of dense text, load the `plain` skill.
 - Use functional domain modeling on all code (load the `fdm` skill). Push IO to the edges. Business logic is pure functions.
 - Write unit tests for pure functions only, with no mocks or fakes. E2E tests (Playwright, REST Assured) cover the IO edges.
 - Write comments only to explain why. Do not restate the code.
+- The repo's AGENTS.md (or CLAUDE.md) wins over these code rules. If it requires mocks of external dependencies, use them, and keep business logic pure. Say once in your report that the repo rule replaced the no-mocks rule.
 
 ## Working with people
 
 - Ask before an action that is hard to undo, or that other people will see.
-- Interactive by default. Use auto mode only when the user asks for it.
+- Interactive by default. Use auto mode only when the user asks for it (`meta.oversight auto`).
 - An approval names what it approves. Silence is not approval.
 - DynamoDB: do not scan a table without explicit approval. Use a query against a key or an index.

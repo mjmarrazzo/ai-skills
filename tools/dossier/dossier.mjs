@@ -389,7 +389,9 @@ function nextTask(doc, file, opts) {
   const plan = doc.plan?.revisions.at(-1);
   if (!plan) throw new Error('plan: not written');
   if (!planApproved(doc, plan.v)) {
-    return { state: 'waiting', reason: `plan v${plan.v} is not approved. A person approves, then: approve <file> plan v${plan.v}` };
+    return { state: 'waiting', reason: doc.meta.oversight === 'auto'
+      ? `plan v${plan.v} is not approved. Unattended run: approve <file> plan v${plan.v} --by auto`
+      : `plan v${plan.v} is not approved. A person approves, then: approve <file> plan v${plan.v}` };
   }
   if (doc.meta.status !== 'executing') {
     return { state: 'waiting', reason: doc.meta.status === 'needs-you'
@@ -428,7 +430,7 @@ function nextTask(doc, file, opts) {
     ...(resumed && { resumed: true, hint: `a run stopped during this task: check git log for ${pick.id} before redoing it` }),
     task: pick,
     implements: refs,
-    stopAfter: STOP_AFTER.includes(pick.gate),
+    stopAfter: STOP_AFTER.includes(pick.gate) && doc.meta.oversight !== 'auto',
     ...counts,
   };
 }
@@ -451,7 +453,10 @@ function finishTask(doc, file, id, opts) {
   const note = kind === 'commit' ? opts.note : opts[kind];
   if (typeof note === 'string') t.note = note;
   const gate = doc.plan.revisions.find((r) => r.v === ex.planRev).blocks.find((b) => b.id === id).gate;
-  if (status === 'blocked' || (status === 'done' && STOP_AFTER.includes(gate))) doc.meta.status = 'needs-you';
+  const gateStop = status === 'done' && STOP_AFTER.includes(gate);
+  if (gateStop && doc.meta.oversight === 'auto') {
+    autoDecision(doc, `d-auto-gate-${id}`, 'execution', `Passed the ${gate} gate on ${id} without a person`, `${id} committed at ${opts.commit}; the run did not stop for ${gate}.`, 'costly');
+  } else if (status === 'blocked' || gateStop) doc.meta.status = 'needs-you';
   return `${status}${doc.meta.status === 'needs-you' ? '; stopped for a person (meta.status needs-you)' : ''}`;
 }
 
@@ -491,18 +496,26 @@ function guarded(doc) {
   const approved = (doc.meta.approvals || []).map((a) => `${a.section}:${a.v}`);
   const revs = Object.fromEntries(VERSIONED.flatMap((sec) => (doc[sec]?.revisions || [])
     .filter((r) => approved.includes(`${sec}:${r.v}`)).map((r) => [`${sec} v${r.v}`, JSON.stringify(r)])));
-  return { approvals: JSON.stringify(doc.meta.approvals || []), status: doc.meta.status, merged: doc.meta.merged, revs };
+  return { approvals: JSON.stringify(doc.meta.approvals || []), status: doc.meta.status, merged: doc.meta.merged, oversight: doc.meta.oversight, revs };
 }
 
 function checkGuarded(a, b) {
   if (a.approvals !== b.approvals) throw new Error('meta.approvals: write it with approve');
   if (a.merged !== b.merged) throw new Error('meta.merged: write it with merged');
+  if (a.oversight !== b.oversight) throw new Error('meta.oversight: write it with mode');
   if (a.status !== b.status && ['executing', 'done'].includes(b.status) && !(a.status === 'executing' && b.status === 'done')) {
     throw new Error(`meta.status ${b.status}: use approve (first run) or resume (after a stop)`);
   }
   for (const [k, v] of Object.entries(a.revs)) {
     if (b.revs[k] !== v) throw new Error(`${k} is approved and cannot change; open a new revision with revise`);
   }
+}
+
+// Unattended runs leave an audit trail: every call a person would have made becomes a pending auto decision.
+function autoDecision(doc, id, phase, title, decision, reversible) {
+  doc.decisions = doc.decisions || [];
+  if (doc.decisions.some((d) => d.id === id)) return;
+  doc.decisions.push({ id, kind: 'auto', phase, title, decision, why: 'meta.oversight is auto; no person was asked', reversible, status: 'pending' });
 }
 
 const planApproved = (doc, v) => (doc.meta.approvals || []).some((a) => a.section === 'plan' && a.v === v);
@@ -516,6 +529,19 @@ function resumeRun(doc) {
   return 'meta.status executing';
 }
 
+// The one way to switch modes, so the switch and its reason are on the record.
+function setMode(doc, mode, reason) {
+  const MODES = ['every-step', 'plan-check', 'auto'];
+  if (!MODES.includes(mode)) throw new Error(`mode: one of ${MODES.join(', ')}`);
+  if (typeof reason !== 'string' || !reason.trim()) throw new Error('mode: --reason "<who asked, in their words>" is required');
+  const was = doc.meta.oversight;
+  doc.meta.oversight = mode;
+  doc.decisions = doc.decisions || [];
+  doc.decisions.push({ id: `d-mode-${mode}-${(doc.decisions.length + 1)}`, kind: 'architectural', phase: doc.execution ? 'execution' : 'planning',
+    title: `Oversight ${was} to ${mode}`, decision: `meta.oversight set to ${mode}.`, why: reason, status: 'locked' });
+  return `meta.oversight ${was} -> ${mode}`;
+}
+
 // The run ends here: a merged PR. Only this command sets meta.merged.
 function markMerged(doc, sha) {
   if (!/^[0-9a-f]{7,40}$/.test(sha || '')) throw new Error('merged: give the merge commit sha');
@@ -525,16 +551,18 @@ function markMerged(doc, sha) {
   return `merged at ${sha}; meta.status done`;
 }
 
-function approve(doc, section, v) {
+function approve(doc, section, v, by = 'user') {
+  if (by === 'auto' && doc.meta.oversight !== 'auto') throw new Error('approve --by auto needs meta.oversight auto (set it with: mode <dossier> auto --reason "<the user\'s words>")');
   if (!VERSIONED.includes(section)) throw new Error(`approve: section must be one of ${VERSIONED.join(', ')}`);
   const n = Number(String(v || '').replace(/^v/, ''));
   const latest = doc[section]?.revisions.at(-1)?.v;
   if (!latest) throw new Error(`${section}: not written`);
   if (n !== latest) throw new Error(`${section}: latest is v${latest}; an approval must name it (got ${v || 'nothing'})`);
-  doc.meta.approvals = [...(doc.meta.approvals || []), { section, v: n, date: today() }];
+  doc.meta.approvals = [...(doc.meta.approvals || []), { section, v: n, date: today(), by }];
+  if (by === 'auto') autoDecision(doc, `d-auto-approve-${section}-v${n}`, section === 'plan' ? 'execution' : 'planning', `Approved ${section} v${n} without a person`, `${section} v${n} approved by the unattended run.`, 'easy');
   // Re-approving never clears a gate stop; only resume does.
   if (doc.meta.status !== 'needs-you') doc.meta.status = section === 'plan' ? 'executing' : 'planning';
-  return `${section} v${n} approved; meta.status ${doc.meta.status}`;
+  return `${section} v${n} approved by ${by}; meta.status ${doc.meta.status}`;
 }
 
 function init(dir, opts) {
@@ -651,7 +679,9 @@ const USAGE = `usage: dossier.mjs <command> ...
   remove   <dossier.json> <path>
   revise   <dossier.json> <foundation|spec|plan> --reason <why>
   find     [repo-dir]                         print the active workspace's dossier.json (branch ticket key, else newest)
-  approve  <dossier.json> <foundation|spec|plan> v<N>   record an approval of the latest revision; plan sets meta.status executing
+  approve  <dossier.json> <foundation|spec|plan> v<N> [--by <who>]   record an approval of the latest revision; plan sets meta.status executing
+                                              --by auto only when meta.oversight is auto; it adds a pending auto decision
+  mode     <dossier.json> <every-step|plan-check|auto> --reason <who asked>   switch oversight; auto = unattended
   resume   <dossier.json>                     continue after a stop (needs-you); refuses if the plan is not approved
   next-task <dossier.json> [--go <task-id>] [--repo <worktree>]   --repo on the first call binds the run to a worktree   claim the next task; JSON "state": ready | waiting | blocked | complete
   done     <dossier.json> <task-id> --commit <sha> [--note n] | --blocked <why> | --skipped <why>
@@ -677,7 +707,7 @@ function fail(errs, tail) {
 
 const [cmd, ...args] = process.argv.slice(2);
 let [file, ...rest] = args;
-const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'resume', 'merged', 'find', ...Object.keys(EDITS)];
+const COMMANDS = ['init', 'validate', 'build', 'status', 'get', 'revise', 'next-task', 'done', 'approve', 'resume', 'mode', 'merged', 'find', ...Object.keys(EDITS)];
 if (!COMMANDS.includes(cmd) || (!file && cmd !== 'find')) {
   console.error(USAGE);
   process.exit(2);
@@ -724,12 +754,14 @@ try {
       done = `${rest[0]} v${revise(doc, rest[0], flags(rest.slice(1)).reason)} opened`;
     } else if (cmd === 'next-task') {
       print = JSON.stringify(nextTask(doc, file, flags(rest)), null, 2);
+    } else if (cmd === 'mode') {
+      done = setMode(doc, rest[0], flags(rest.slice(1)).reason);
     } else if (cmd === 'merged') {
       done = markMerged(doc, rest[0]);
     } else if (cmd === 'resume') {
       done = resumeRun(doc);
     } else if (cmd === 'approve') {
-      done = approve(doc, rest[0], rest[1]);
+      done = approve(doc, rest[0], rest[1], flags(rest.slice(2)).by || 'user');
     } else if (cmd === 'done') {
       if (!rest[0] || rest[0].startsWith('--')) throw new Error('missing task id');
       done = `${rest[0]} ${finishTask(doc, file, rest[0], flags(rest.slice(1)))}`;

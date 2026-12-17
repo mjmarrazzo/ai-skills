@@ -188,3 +188,5 @@ blocks mean a new revision of that section with the notes as the reason. A pushe
 is a follow-up to raise with the user. Then rebuild.
 
 Every command except `init` and `find` takes the dossier as its `dossier.json` path, its workspace directory, or the workspace name under `.claude-plans`. `build --open` opens a browser only from a terminal.
+
+`meta.oversight` is the one mode switch (rules: CONVENTIONS.md § Modes). Change it only with `mode <dossier> <every-step|plan-check|auto> --reason "<who asked>"`; it records the switch as a decision. In `auto`, `approve … --by auto` records the approval with a pending `auto` decision, and `review`/`eyes` gates add an `auto` decision instead of stopping. `live` tasks always wait for `next-task --go`.

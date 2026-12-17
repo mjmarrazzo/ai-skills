@@ -150,6 +150,9 @@
               "v": {
                 "type": "integer"
               },
+              "by": {
+                "$ref": "#/$defs/text"
+              },
               "date": {
                 "$ref": "#/$defs/date"
               }

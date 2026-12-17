@@ -1,11 +1,14 @@
 ---
 name: ship
-description: "Takes finished work on a branch to a draft PR that is ready for review, and keeps CI green. Runs the repo's gates, gets an independent review, opens the PR with gh, then triages failed checks. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging (use land)."
+description: "Takes finished work on a branch to a draft PR, and keeps CI green. Runs the repo's gates and an independent review, opens the PR with gh, triages failed checks. `--local`: gates and review only, no push. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging (use land)."
 ---
 
 # ship
 
 Take finished work to a draft PR and keep its CI green. Never merge.
+
+Local mode: the user said `--local` or "local only" (side projects with no CI). Run sections 1 to 3, skip sections 4 and 5, then report (section 7). Never push.
+Modes and the review loop: `~/.ai-skills/CONVENTIONS.md` § Modes, § Review loop.
 
 `D` and `F` are the dossier CLI and file (see CONVENTIONS.md). Every step that writes `F` runs only when a dossier exists.
 `D get` on a missing path exits 2 and prints `not set` or `nothing at`. Treat that as "absent", not as a failure.
@@ -50,8 +53,8 @@ Take finished work to a draft PR and keep its CI green. Never merge.
    Exit 3 means no runner is set. Ask the user: which CLI gives the second opinion? Options: opencode, codex, claude, skip. Save the answer with `second-opinion --set runner=<cli> [model=<id>]`, then run it again. On skip, record "unavailable".
    Any other failed `second-opinion`: note "second opinion: unavailable" and continue.
 5. Merge the finding lists of the reviews with `STATUS: done`. Drop exact duplicates. Keep the most severe first.
-6. Show the findings to the user. For each `high` finding, ask the user: fix now, or ship as is? Options: fix, ship, drop.
-7. Fix each finding the user chose to fix (step 6 rules). Then run section 2 again.
+6. Show the findings to the user. For each `high` or `medium` finding, ask the user: fix now, or ship as is? Options: fix, ship, drop.
+7. Fix each finding the user chose to fix (step 6 rules). Run section 2 again, then this section again. The review loop caps this at 2 rounds.
 8. With a dossier, record each `high` finding the user chose to ship as an `architectural` decision with its reason: `D add F decisions @<file>`.
 
 ## 4. Push and open the PR
@@ -94,5 +97,5 @@ Take finished work to a draft PR and keep its CI green. Never merge.
 ## 7. Report
 
 1. With a dossier, run `D build F` so the page shows the gates and the PR.
-2. Report in at most 5 lines: PR URL, draft state, checks result, open findings the user chose to ship.
-3. End with: "To take this PR to merged, load the `land` skill. For one round of review comments only, load the `pr-review-triage` skill."
+2. Report in at most 5 lines: PR URL, draft state, checks result, open findings the user chose to ship. In local mode: the branch, the HEAD sha, the gates, the open findings.
+3. Except in local mode, end with: "To take this PR to merged, load the `land` skill. For one round of review comments only, load the `pr-review-triage` skill."

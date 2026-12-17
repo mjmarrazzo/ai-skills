@@ -67,11 +67,34 @@ NOTES: <optional, max 5 lines>
 
 The caller never reads the block by eye. It runs `parse-result < <answer-file>`, which accepts any layout (one line, bold keys, code fences) and prints JSON. Exit 1 means `failed`.
 
-## Human in the loop
+## Modes
 
-- Interactive by default. Auto mode is opt-in, from the user's own words.
+One switch, the same dossier either way: `meta.oversight`. `auto` means unattended. Any other value, or no dossier, means human-driven. Human-driven is the default.
+
+Human-driven:
 - An approval names the exact revision ("plan v2 approved"). Silence or "no comments" is not approval.
 - One approval per gate. Do not stack extra questions on top of a gate.
+
+Auto:
+1. Turn it on only from the user's own words ("auto", "unattended", "don't ask"). An orchestrator's launch text counts when it says the user asked for it.
+   Run `D mode F auto --reason "<their words>"`, or pass `--oversight auto` to `D init`. Without a dossier, auto lasts for this run only.
+2. At each "Ask the user" step, take the first option, unless the step names its auto choice. Record the choice as an `auto` decision (`D add F decisions`, GUIDE.md § Decisions).
+3. Approve with `D approve F <section> v<N> --by auto`. The CLI records the pending `auto` decision itself.
+4. A `review` or `eyes` gate does not stop an auto run. The CLI records each one as an `auto` decision.
+5. Auto never skips these. Each one stops the run: a `live` task (`next-task --go` needs a person), a failed test after the retries, a dirty tree, a rejected push, a force push, a table scan.
+
+## Review loop
+
+Every review of a diff or a dossier section runs at most 2 rounds.
+
+1. Round 1: review. Fix every `high` and `medium` finding.
+2. Stop when a round has no `high` and no `medium` findings.
+3. Round 2: review the fixed version. Fix `high` and `medium` findings again.
+4. Findings still `high` or `medium` after round 2 hit the cap. Record decision `d-review-cap-<target>` with the cap (2) and the open findings in `decision`.
+   - Human-driven: ask the user: ship as is, one more round, stop.
+   - Auto: open `medium` findings continue. An open `high` finding stops the run (`blocked`).
+5. List `low` findings. Never run a round for them.
+6. A failed review (no valid result block) is not a round. Run it once more. A second failure stops the run.
 
 ## Code
 

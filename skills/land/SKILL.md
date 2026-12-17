@@ -19,9 +19,9 @@ Take the branch's open PR to merged, then clean up. `ship` opens the PR. `land` 
 4. Find the dossier: `F=$(D find)`. Exit 1 means no dossier. Continue without one.
 5. Run `git status --porcelain`. If tracked files are dirty, list them and stop.
 6. Find the ticket key: `meta.ticket`, else a branch prefix that matches `^[A-Z][A-Z0-9]+-[0-9]+`. No key: commit titles have no prefix.
-7. Auto mode is on only when the user said "auto" or `--auto`. It skips the merge question in section 4. Every other approval stays.
+7. Auto mode: `meta.oversight` is `auto`, or the user said "auto" or `--auto` (rules: `~/.ai-skills/CONVENTIONS.md` § Modes). Skip the question in step 8.
 8. Ask the user once: "Land PR #<n> '<title>'? I will mark it ready when CI is green, triage review comments, and ask before I merge." Options: yes, stop.
-   In auto mode, say "merge without asking" in place of "ask before I merge". Wait for a clear yes. Silence is not approval.
+   Wait for a clear yes. Silence is not approval.
 
 ## 2. Wait for the next event
 
