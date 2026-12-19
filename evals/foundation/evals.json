@@ -6,7 +6,7 @@
     {
       "id": 1,
       "name": "dsql-port-data-model",
-      "skill": "plugins/planning/skills/data-model-builder",
+      "skill": "skills/data-model-builder",
       "baseline": "no skill",
       "prompt": "We're spiking a port of this authorizer's DynamoDB repositories (fixtures/authz-ddb) to Aurora DSQL. Design the Postgres schema for it. It's only a spike, so keep it proportionate, and tell me which foreign keys are worth their extra reads. Write the design to data-model.md.",
       "expected_output": "Domain-first model: child tables for scopes, IdP client ids, service permissions and roles; NOT NULL + FK tenant_id on api_keys and user_access with a seeded __platform__ tenant row; every repo method in the access-pattern table; indexes tied to patterns; FKs kept because their cost lands on writes, not the read hot path.",
@@ -26,7 +26,7 @@
     {
       "id": 2,
       "name": "nested-admin-api",
-      "skill": "plugins/planning/skills/api-builder",
+      "skill": "skills/api-builder",
       "baseline": "no skill",
       "prompt": "Using the data model in fixtures/authz-ddb (tenants, api keys with scopes, user access), design the admin HTTP API another team will build: tenant admins manage their own tenant's API keys and user access; platform admins manage everything. Write it to api.md.",
       "expected_output": "Callers and jobs first; api keys and user access nested under tenants (or a justified alternative); revoke as a command not a PATCH; one error shape; cursor pagination; idempotency on create; tenant scope enforced from credentials; each list/filter mapped to an access pattern; gaps fed back to the data model.",
@@ -45,7 +45,7 @@
     {
       "id": 3,
       "name": "blueprint-foundation-phase-port",
-      "skill": "plugins/planning/skills/blueprint (phase=foundation)",
+      "skill": "skills/spec (full tier, foundation step)",
       "baseline": "main's blueprint, phase=spec (the old flow)",
       "prompt": "caller=hive, mode=auto, phase=foundation, WORKSPACE_PATH=<ws>. Repo: fixtures/authz-ddb. Workspace has a dossier whose brief was written from fixtures/handoffs/dsql-port.handoff.md.",
       "expected_output": "A foundation section (revision 1) in the dossier, valid against the schema, with summary / hardestToChange / riskiestInvariant filled and a review line; the same data-model quality bar as eval 1 despite the biasing brief wording.",
@@ -68,7 +68,7 @@
     {
       "id": 4,
       "name": "blueprint-foundation-self-skip",
-      "skill": "plugins/planning/skills/blueprint (phase=foundation)",
+      "skill": "skills/spec (full tier, foundation step)",
       "baseline": "none (behavior only exists in the new skill)",
       "prompt": "caller=hive, mode=auto, phase=foundation, WORKSPACE_PATH=<ws>. Repo: fixtures/authz-ddb. Workspace has a dossier whose brief was written from fixtures/handoffs/refactor.handoff.md.",
       "expected_output": "No foundation section; brief.foundations has empty kinds with a reason; fixed-shape report with SECTION: none.",
