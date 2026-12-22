@@ -40,9 +40,24 @@ A check with no Actions run behind it (external CI, a deploy gate, a scanner) ha
 
 | Verdict | Evidence in the log | Action |
 |---|---|---|
-| `real` | failing assertion, compile or type error, lint rule with a file and line, coverage below the threshold | reproduce locally, then fix |
+| `real` | failing assertion, compile or type error, lint rule with a file and line, coverage below the threshold | reproduce locally, find the root cause, propose a fix |
 | `flaky` | timeout, network error, runner out of memory, registry unreachable, a cancelled run on the current HEAD | one rerun |
 | `external` | no Actions run, or a gate that waits on a person or another system | show the link |
+
+## Ask before you act
+
+Show this for each failed check, then wait for the user's answer. Auto mode waits too.
+
+```
+<n>. <check> - <real | flaky | external>
+   Evidence:   <log line>
+   Root cause: <why it fails, with file:line. Say "not found" if you did not find it.>
+   Proposal:   <the exact change, rerun, or "continue without it">
+```
+
+Do not edit code, rerun or push before the answer. If the fix must differ from the proposal, show the new one and wait.
+
+## Notes
 
 - A check whose run is not on the current HEAD is stale. Ignore it; the newer run replaces it.
 - If a test failure could be `real` or `flaky`, call it `real`. A wrong `flaky` call hides a defect.

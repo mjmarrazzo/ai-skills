@@ -10,7 +10,7 @@ skills/<name>/SKILL.md    one skill. Depth goes in skills/<name>/references/*.md
 agents/<name>.md          one subagent: neutral frontmatter + system prompt. install.mjs makes the harness files.
 models.json               tier -> model, per harness. The only place a model name appears.
 tools/dossier/            the dossier CLI and viewer.
-tools/bin/                small scripts skills call (parse-result, second-opinion, pr-wait).
+tools/bin/                small scripts skills call (parse-result, second-opinion, pr-wait, merge-policy).
 tools/pr-wait/            pr-wait's pure decision logic and its tests.
 install.mjs               links everything into ~/.ai-skills, ~/.claude, ~/.config/opencode.
 ```
@@ -24,6 +24,7 @@ Installed paths that skills may use:
 | `parse-result` | `~/.ai-skills/tools/bin/parse-result` |
 | `second-opinion` | `~/.ai-skills/tools/bin/second-opinion` (runner set by the user, in `~/.ai-skills-data/config.json`) |
 | `pr-wait` | `~/.ai-skills/tools/bin/pr-wait` (blocks until a PR needs action; exit code names the event) |
+| `merge-policy` | `~/.ai-skills/tools/bin/merge-policy` (`team`, `solo` or `auto` per repo, set by the user, in `~/.ai-skills-data/config.json`) |
 | tech briefs | `~/.ai-skills-data/tech-briefs/` |
 
 ## Harness-neutral wording
@@ -82,6 +83,7 @@ Auto:
 3. Approve with `D approve F <section> v<N> --by auto`. The CLI records the pending `auto` decision itself.
 4. A `review` or `eyes` gate does not stop an auto run. The CLI records each one as an `auto` decision.
 5. Auto never skips these. Each one stops the run: a `live` task (`next-task --go` needs a person), a failed test after the retries, a dirty tree, a rejected push, a force push, a table scan.
+6. Auto never answers these for the user. Show the proposal and wait: triage of PR comments, a fix for a failed CI check, a ticket change, a merge. Only a repo's merge policy `auto`, which the user sets, lets `land` merge without asking.
 
 ## Review loop
 

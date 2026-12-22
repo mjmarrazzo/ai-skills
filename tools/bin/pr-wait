@@ -1,23 +1,25 @@
 #!/usr/bin/env node
 // Blocks until a PR needs action, then prints one JSON event and exits with its code.
 // 0 ready · 10 checks-failed · 11 activity · 12 conflict · 13 draft-green · 20 closed · 30 timeout (call again) · 31 deadline passed · 2 error.
+// A non-zero code names an event, except 2. "ready" can still have unresolved threads or seen failures: read the JSON.
 // The decision is pure (../pr-wait/decide.mjs); this file only polls gh.
 import { execFileSync } from 'node:child_process';
 import { decide, summarize, EXIT } from '../pr-wait/decide.mjs';
 
-const USAGE = `usage: pr-wait [<pr-number>] [--since <iso>] [--seen-fail <sha>] [--settle 10m] [--interval 60s] [--timeout 9m] [--deadline <iso>]
+const USAGE = `usage: pr-wait [<pr-number>] [--since <iso>] [--seen-fail <sha>] [--settle 10m] [--interval 60s] [--timeout 9m] [--deadline <iso>] [--no-approval]
   --since      ignore reviews and comments at or before this time (pass the last event's "now")
-  --seen-fail  head sha whose failed checks were already handled (pass the last event's "head")
-  --settle     quiet time after a push or "ready" before "ready" can fire, so bots can post (default 10m)
+  --seen-fail  head sha whose failed checks the user already saw; they no longer block (pass the last event's "head")
+  --settle     quiet time after open, push or "ready", so bots can post (default 10m). Holds "draft-green", "ready" and a draft's "activity"
   --timeout    give up this call after this long, exit 30 (default 9m; harness shell calls time out)
-  --deadline   stop for good after this time, exit 31`;
+  --deadline   stop for good after this time, exit 31
+  --no-approval  "ready" does not wait for a person to approve (merge-policy solo or auto)`;
 
 const QUERY = `query($owner:String!,$name:String!,$num:Int!){viewer{login}repository(owner:$owner,name:$name){pullRequest(number:$num){
- state isDraft mergeable reviewDecision url
+ state isDraft createdAt mergeable reviewDecision url
  commits(last:1){nodes{commit{oid committedDate statusCheckRollup{contexts(first:100){nodes{__typename
   ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}
  reviewThreads(first:100){nodes{isResolved}}
- reviews(last:50){nodes{state submittedAt url author{login}}}
+ reviews(last:100){nodes{state submittedAt url author{login __typename}}}
  comments(last:50){nodes{createdAt url author{login}}}
  timelineItems(itemTypes:[READY_FOR_REVIEW_EVENT],last:1){nodes{...on ReadyForReviewEvent{createdAt}}}}}}`;
 
@@ -31,7 +33,8 @@ function parse(argv) {
   const o = { settle: '10m', interval: '60s', timeout: '9m' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '-h' || argv[i] === '--help') { console.log(USAGE); process.exit(0); }
-    if (argv[i].startsWith('--')) o[argv[i].slice(2)] = argv[++i];
+    if (argv[i] === '--no-approval') o.noApproval = true;
+    else if (argv[i].startsWith('--')) o[argv[i].slice(2)] = argv[++i];
     else o.pr = argv[i];
   }
   return o;
@@ -47,7 +50,7 @@ try {
     const data = JSON.parse(gh(['api', 'graphql', '-f', `query=${QUERY}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `num=${num}`])).data;
     const pr = data.repository.pullRequest;
     const now = Date.now();
-    const e = decide(pr, data.viewer.login, { since: o.since, seenFail: o['seen-fail'], settleMs: ms(o.settle), now });
+    const e = decide(pr, data.viewer.login, { since: o.since, seenFail: o['seen-fail'], settleMs: ms(o.settle), now, noApproval: o.noApproval });
     if (e) { const { event, ...rest } = e; emit(event, { pr: Number(num), url: pr.url, ...rest }, EXIT[event]); }
     const waiting = { pr: Number(num), url: pr.url, ...summarize(pr), now: new Date(now).toISOString() };
     if (now >= deadline) emit('deadline', waiting, 31);

@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+// How PRs merge in one repo. The user picks once; it is saved outside the repo, in
+// ~/.ai-skills-data/config.json, because a gitignored file is lost with its worktree.
+//   merge-policy <owner/repo>                    print the policy, or exit 3 when none is set
+//   merge-policy <owner/repo> team|solo|auto     save it
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const CONFIG = process.env.AI_SKILLS_CONFIG || join(homedir(), '.ai-skills-data', 'config.json');
+const POLICIES = ['team', 'solo', 'auto'];
+const NOT_SET = 3;
+const die = (msg, code = 2) => { console.error(`merge-policy: ${msg}`); process.exit(code); };
+
+const [repo, policy] = process.argv.slice(2);
+if (!/^[^/\s]+\/[^/\s]+$/.test(repo ?? '')) die('usage: merge-policy <owner/repo> [team|solo|auto]');
+const config = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {};
+const key = repo.toLowerCase();
+
+if (policy === undefined) {
+  const saved = config.mergePolicy?.[key];
+  if (!saved) die(`not set for ${repo}. Ask the user, then: merge-policy ${repo} <${POLICIES.join('|')}>`, NOT_SET);
+  console.log(saved);
+} else {
+  if (!POLICIES.includes(policy)) die(`policy must be one of ${POLICIES.join(', ')}`);
+  config.mergePolicy = { ...config.mergePolicy, [key]: policy };
+  mkdirSync(dirname(CONFIG), { recursive: true });
+  writeFileSync(CONFIG, JSON.stringify(config, null, 2) + '\n');
+  console.log(`saved ${CONFIG}: ${repo} = ${policy}`);
+}

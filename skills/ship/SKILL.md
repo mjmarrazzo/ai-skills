@@ -1,11 +1,13 @@
 ---
 name: ship
-description: "Takes finished work on a branch to a draft PR, and keeps CI green. Runs the repo's gates and an independent review, opens the PR with gh, triages failed checks. `--local`: gates and review only, no push. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging (use land)."
+description: "Takes finished work on a branch to a draft PR, keeps CI green, then loads land to see it through. Runs the repo's gates and an independent review, opens the PR with gh, triages failed checks. `--local`: gates and review only, no push. `--draft`: stop at the draft. Triggers \"ship it\", \"open the PR\", \"make the PR\", \"ready for review\", \"run the checks\", \"is this ready\", \"CI is failing\". Not for PR review comments (pr-review-triage) or merging (use land)."
 ---
 
 # ship
 
-Take finished work to a draft PR and keep its CI green. Never merge.
+Take finished work to a draft PR and keep its CI green. Then load `land`, which takes it to merged. `ship` itself never merges.
+
+Draft mode: the user said `--draft` or "just a draft". Stop after section 7. Do not load `land`.
 
 Local mode: the user said `--local` or "local only" (side projects with no CI). Run sections 1 to 3, skip sections 4 and 5, then report (section 7). Never push.
 Modes and the review loop: `~/.ai-skills/CONVENTIONS.md` § Modes, § Review loop.
@@ -62,7 +64,7 @@ Modes and the review loop: `~/.ai-skills/CONVENTIONS.md` § Modes, § Review loo
 1. Check gh: `gh auth status`. On failure, show `gh auth login` and stop.
 2. Check for an open PR: `gh pr list --head <branch> --json number,url,state`.
 3. Load `references/pr-body.md`. Write the title and the body to `<workspace>/pr-body.md`, or a temp file.
-4. Ask the user once: "Push <branch> and open a draft PR '<title>' against <base>?" Show the body. Options: yes, edit, stop.
+4. Ask the user once: "Push <branch> and open a draft PR '<title>' against <base>? When CI is green and comments are triaged, I will mark it ready. I will ask before I merge." Show the body. In draft mode, leave out the last two sentences. Options: yes, edit, stop.
    This is the one approval. Wait for a clear yes. Silence is not approval.
 5. Push: `git push -u origin <branch>`. Never force-push. If the remote rejects the push, stop and report.
 6. Open the PR:
@@ -76,14 +78,15 @@ Modes and the review loop: `~/.ai-skills/CONVENTIONS.md` § Modes, § Review loo
 2. If every check passes, go to section 7.
 3. If a check fails, load `references/ci-triage.md`. Pull logs for each failed check:
    `gh run view <run-id> --log-failed`
-4. Classify each failed check as `real`, `flaky` or `external`. Cite the log line for each verdict.
-5. Show one line per check: check, verdict, evidence, proposed action.
-6. Ask the user: approve these actions? Options: all, a subset by number, stop.
+4. Classify each failed check as `real`, `flaky` or `external`. For `real`, reproduce the failing command locally and find the root cause.
+5. Show the evidence, the root cause and the proposal for each check (`references/ci-triage.md` § Ask before you act).
+6. Ask the user: approve these actions? Options: all, a subset by number, stop. Auto mode waits for this answer too.
 7. Do the approved actions:
-   - `real`: reproduce the failing command locally, then fix it (step 6 rules).
+   - `real`: make the approved fix (step 6 rules).
    - `flaky`: `gh run rerun <run-id> --failed`. One rerun per check. A second failure makes it `real`.
-   - `external`: show the check's link. The user clears it.
+   - `external`: show the check's link. If it is the only red check left, go to section 7.
 8. Commit fixes as `<TICKET>: fix <check name>` (no prefix without a key). Run section 2 again on the new HEAD. Push with `git push`. Never force-push.
+   Check that the commit moved HEAD and that `git ls-remote origin refs/heads/<branch>` prints the same sha.
 9. Go back to section 5, step 1. Stop after 3 rounds and report what is still red.
 
 ## 6. Rules for any code change
@@ -98,4 +101,5 @@ Modes and the review loop: `~/.ai-skills/CONVENTIONS.md` § Modes, § Review loo
 
 1. With a dossier, run `D build F` so the page shows the gates and the PR.
 2. Report in at most 5 lines: PR URL, draft state, checks result, open findings the user chose to ship. In local mode: the branch, the HEAD sha, the gates, the open findings.
-3. Except in local mode, end with: "To take this PR to merged, load the `land` skill. For one round of review comments only, load the `pr-review-triage` skill."
+3. In local mode, stop here. In draft mode, end with: "To take this PR to merged, load the `land` skill."
+4. Otherwise load the `land` skill now, in the same turn. Do not ask. Do not stop at the report.
