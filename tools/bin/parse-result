@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+// Reads an agent's answer on stdin and prints its result block as JSON. Models format the block
+// differently (one line, bold keys, code fences), so every caller parses through this one script.
+// Exit 0: {"status","commit","summary","notes"}. Exit 1: {"status":"failed","reason"} (no valid block).
+import { readFileSync } from 'node:fs';
+
+const text = readFileSync(0, 'utf8').replace(/\r/g, '');
+const STATUSES = ['done', 'blocked', 'failed'];
+const clean = (s) => s.replace(/[*_`]/g, '').trim();
+
+const at = [...text.matchAll(/\bSTATUS\s*:/gi)].at(-1)?.index;
+if (at === undefined) fail('no STATUS line');
+const block = clean(text.slice(at).replace(/```/g, ''));
+
+// Split "KEY: value" pairs whether they sit on separate lines or on one line joined by "|".
+const fields = {};
+for (const m of block.matchAll(/\b(STATUS|COMMIT|SUMMARY|NOTES)\s*:\s*([\s\S]*?)(?=\s*(?:\|\s*)?\b(?:STATUS|COMMIT|SUMMARY|NOTES)\s*:|$)/gi)) {
+  const key = m[1].toLowerCase();
+  if (!(key in fields)) fields[key] = m[2].trim();
+}
+
+const status = fields.status?.toLowerCase().match(/^[a-z]+/)?.[0];
+if (/\b(done|blocked|failed)\b[\s\S]*\|[\s\S]*\b(done|blocked|failed)\b/i.test(fields.status || '')) fail('STATUS is the unfilled template');
+if (!STATUSES.includes(status)) fail(`STATUS is "${fields.status}", not one of ${STATUSES.join(', ')}`);
+if (!fields.summary) fail('no SUMMARY');
+const commit = fields.commit && !/^none\b/i.test(fields.commit) ? fields.commit.split(/\s/)[0] : null;
+console.log(JSON.stringify({ status, commit, summary: fields.summary, notes: fields.notes || null }));
+
+function fail(reason) {
+  console.log(JSON.stringify({ status: 'failed', reason }));
+  process.exit(1);
+}

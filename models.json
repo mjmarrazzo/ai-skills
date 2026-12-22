@@ -1,0 +1,10 @@
+{
+  "tiers": {
+    "judgment": "spec drafting, plan and code review, root-cause analysis",
+    "implement": "writing code for one planned task",
+    "mechanical": "fetching and summarizing sources, plain-English rewrites, formatting"
+  },
+  "claude": { "judgment": "opus", "implement": "sonnet", "mechanical": "haiku" },
+  "opencode": { "judgment": "tyler/sol", "implement": "tyler/terra", "mechanical": "tyler/luna" },
+  "secondOpinion": { "claude": "tyler/sol", "opencode": "tyler/opus" }
+}

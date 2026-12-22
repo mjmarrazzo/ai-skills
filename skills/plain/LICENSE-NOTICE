@@ -1,0 +1,8 @@
+This skill takes its rules and its linter from the asd-ste100 skill.
+
+scripts/plain-lint.py is a port of scripts/ste-lint.py from that skill.
+Copyright (c) 2026 Dustin Yuchen Teng. Released under the MIT License.
+The full MIT notice is in the header of scripts/plain-lint.py.
+
+The rules are inspired by ASD-STE100 (Simplified Technical English), Issue 9.
+This skill does not reproduce the ASD-STE100 dictionary.
